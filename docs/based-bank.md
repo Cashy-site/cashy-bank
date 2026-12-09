@@ -104,7 +104,9 @@ Other states:
 
 ## Config flags
 
-Set in Cloudflare Pages → Settings → Variables and Secrets (Production and Preview can differ). Locally, use `.dev.vars` (copy `.dev.vars.example`). Non-secret defaults are in `wrangler.toml`.
+Plain variables live in `wrangler.toml`, which Cloudflare treats as the source of truth on deploy (the dashboard shows them read-only): `[env.preview.vars]` for Preview, `[env.production.vars]` for Production, and top-level `[vars]` for local `wrangler pages dev`. Blocks don't inherit from each other, so each lists every variable. Secrets are set with `wrangler pages secret put NAME --project-name cashy-bank` (add `--env preview` for Preview). Locally, use `.dev.vars` (copy `.dev.vars.example`).
+
+Current values: both Preview and Production have `BASED_BANK_LIVE=true` and `QUOTE_ONLY=true`. For the first real $1 run, set `QUOTE_ONLY = "false"` in `[env.preview.vars]` only and redeploy the preview.
 
 | Name | Default | Meaning |
 |---|---|---|
@@ -119,14 +121,14 @@ Set in Cloudflare Pages → Settings → Variables and Secrets (Production and P
 | `DEFAULT_SLIPPAGE_BPS` | `100` | Capped at 300 |
 | `ENABLE_ARBITRUM` / `ENABLE_OPTIMISM` | `false` | v2. The proxy refuses those chains while false. Ethereum mainnet is never accepted |
 | `ENABLE_ROBINHOOD` | `false` | v3 |
-| `BASED_BANK_LIVE` | `false` | `false` = the page shows "not open yet" and does nothing else |
+| `BASED_BANK_LIVE` | `false` if unset | `false` = the page shows "not open yet" and does nothing else |
 | `QUOTE_ONLY` | `true` | Dry run: the full flow and preview work, and the Sign button becomes "Quote only, no transaction sent". Only an explicit `false` turns it off |
 
 If `/api/config` cannot be reached, the page falls back to closed and quote-only.
 
 ## Turning the page off
 
-Set `BASED_BANK_LIVE=false` for Production in Cloudflare Pages and redeploy (or retry the latest deployment). The page then shows "The Based Bank is not open yet". To stop transactions but keep quotes, set `QUOTE_ONLY=true` instead. In Base City, the bank door's `BASED_BANK_LIVE` flag in cashy-site controls the OPEN board separately.
+Set `BASED_BANK_LIVE = "false"` in `[env.production.vars]` of `wrangler.toml`, merge, and let the deploy run (or deploy by hand with `wrangler pages deploy --branch main`). Dashboard edits don't stick: the next deploy overwrites them from `wrangler.toml`. The page then shows "The Based Bank is not open yet". To stop transactions but keep quotes, set `QUOTE_ONLY = "true"` there instead. In Base City, the bank door's `BASED_BANK_LIVE` flag in cashy-site controls the OPEN board separately.
 
 ## Rate limit and CORS
 

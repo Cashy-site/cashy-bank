@@ -29,13 +29,13 @@ npm run lint && npm test && npm run build && npm run test:secrets
 A merge to `main` runs lint, tests, build and the secret check, then `wrangler pages deploy` to the `cashy-bank` Pages project. Pull requests run the checks only.
 
 One-time setup (Cloudflare dashboard):
-1. Create the Pages project `cashy-bank` (direct upload) and add the custom domain `bank.cashy.world`.
-2. Add the secrets `ALCHEMY_API_KEY` and `WALLETCONNECT_PROJECT_ID` (Production and Preview).
-3. Keep `BASED_BANK_LIVE=false` in Production until launch, and `true` in Preview for testing. `QUOTE_ONLY` stays `true` until the first real $1 run.
+1. Create the Pages project `cashy-bank` (direct upload) in the Cashy account and add the custom domain `bank.cashy.world`.
+2. Add the secrets `ALCHEMY_API_KEY` and `WALLETCONNECT_PROJECT_ID` with `wrangler pages secret put NAME --project-name cashy-bank`, once plain and once with `--env preview`.
+3. Plain variables are in `wrangler.toml` (`[env.preview.vars]` and `[env.production.vars]`), not the dashboard. Both start with `BASED_BANK_LIVE=true` and `QUOTE_ONLY=true`. For the first real $1 run, flip `QUOTE_ONLY` in the preview block only.
 4. Add the repo secret `CLOUDFLARE_API_TOKEN` (Pages edit).
 5. Add a WAF rate-limiting rule: `bank.cashy.world/api/*`, 30 requests per minute per IP.
 
-Preview for testing before launch (uses the Preview variables, so `BASED_BANK_LIVE=true`, `QUOTE_ONLY=true`):
+Preview for testing before launch (uses `[env.preview.vars]` from `wrangler.toml`):
 
 ```bash
 npm run build && npx wrangler pages deploy --project-name cashy-bank --branch preview

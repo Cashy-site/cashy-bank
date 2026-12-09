@@ -2,6 +2,14 @@
 # Static page from dist/, the /api proxy from functions/.
 # Secrets (ALCHEMY_API_KEY, WALLETCONNECT_PROJECT_ID, ...) are set in the Cloudflare dashboard
 # or with `wrangler pages secret put`, never here. Locally they come from .dev.vars.
+#
+# This file is the source of truth for plain variables: on deploy, Cloudflare uses these
+# and the dashboard shows them read-only.
+#   [vars]                  local `wrangler pages dev` only
+#   [env.preview.vars]      Preview deployments (any branch except main, e.g. --branch preview)
+#   [env.production.vars]   Production (branch main, bank.cashy.world)
+# `vars` are not inherited between blocks, so each block lists every variable.
+# To change a flag: edit the block, commit, redeploy.
 name = "cashy-bank"
 pages_build_output_dir = "./dist"
 compatibility_date = "2026-11-01"
@@ -16,5 +24,31 @@ DEFAULT_SLIPPAGE_BPS = "100"
 ENABLE_ARBITRUM = "false"
 ENABLE_OPTIMISM = "false"
 ENABLE_ROBINHOOD = "false"
-BASED_BANK_LIVE = "false"
+BASED_BANK_LIVE = "true"
+QUOTE_ONLY = "true"
+
+[env.preview.vars]
+KYBER_CLIENT_ID = "cashy-based-bank"
+LIFI_INTEGRATOR = "cashy"
+INTEGRATOR_FEE_BPS = "0"
+MAX_PRICE_IMPACT_BPS = "500"
+WARN_PRICE_IMPACT_BPS = "200"
+DEFAULT_SLIPPAGE_BPS = "100"
+ENABLE_ARBITRUM = "false"
+ENABLE_OPTIMISM = "false"
+ENABLE_ROBINHOOD = "false"
+BASED_BANK_LIVE = "true"
+QUOTE_ONLY = "true"
+
+[env.production.vars]
+KYBER_CLIENT_ID = "cashy-based-bank"
+LIFI_INTEGRATOR = "cashy"
+INTEGRATOR_FEE_BPS = "0"
+MAX_PRICE_IMPACT_BPS = "500"
+WARN_PRICE_IMPACT_BPS = "200"
+DEFAULT_SLIPPAGE_BPS = "100"
+ENABLE_ARBITRUM = "false"
+ENABLE_OPTIMISM = "false"
+ENABLE_ROBINHOOD = "false"
+BASED_BANK_LIVE = "true"
 QUOTE_ONLY = "true"
