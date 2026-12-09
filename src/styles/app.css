@@ -457,17 +457,23 @@ h1 {
   box-shadow: var(--shadow);
   animation: stage-float 5s ease-in-out infinite alternate;
 }
+.nowrap {
+  white-space: nowrap;
+}
 .stage-card-label {
   font-family: var(--mono);
   font-size: 0.7rem;
   letter-spacing: 0.18em;
   color: var(--muted);
 }
+.stage-card {
+  max-width: 46%;
+}
 .stage-card strong {
-  font-size: clamp(1.05rem, 2vw, 1.5rem);
+  font-size: clamp(0.95rem, 1.6vw, 1.25rem);
   font-weight: 700;
   letter-spacing: -0.02em;
-  white-space: nowrap;
+  line-height: 1.25;
 }
 .stage-art {
   position: absolute;

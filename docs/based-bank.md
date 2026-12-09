@@ -108,7 +108,7 @@ The reference boards are `docs/design/lobby-day@2x.png` and `docs/design/lobby-n
 
 - **Fonts:** Inter Tight for text, JetBrains Mono for numbers. Both are self-hosted from the `@fontsource-variable` packages (the CSP allows fonts from our own origin only).
 - **Day/night:** follows the system setting until the ☀/☾ toggle is used. The choice is saved in localStorage under `based-bank:theme` (wrapped in try/catch). `public/theme-boot.js` applies it before first paint; it's an external file because the CSP forbids inline scripts. Colour tokens are at the top of `src/styles/app.css`.
-- **Stage:** `src/components/CashyStage.tsx` draws Cashy (the "point" pose from the Cashy character SVG, wand removed) holding a broom. The sway, broom swing, dust and bills are CSS animations and stop under `prefers-reduced-motion`. "SWEPT TODAY · 6 tokens → $CASHY" is decorative copy from the design, not live data.
+- **Stage:** `src/components/CashyStage.tsx` draws Cashy (the "point" pose from the Cashy character SVG, wand removed) holding a broom. The sway, broom swing, dust and bills are CSS animations and stop under `prefers-reduced-motion`. The floating card is labelled "EXAMPLE" ("6 dust tokens → 1 swap → $CASHY") so it never reads as live data.
 - **Preview pill:** "Preview mode: quotes only, no transaction is sent" shows only while `QUOTE_ONLY` is true.
 
 ## Config flags

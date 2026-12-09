@@ -40,8 +40,10 @@ export function CashyStage({ card = true }: { card?: boolean }) {
       </div>
       {card && (
         <div className="stage-card">
-          <span className="stage-card-label">SWEPT TODAY</span>
-          <strong>6 tokens → $CASHY</strong>
+          <span className="stage-card-label">EXAMPLE</span>
+          <strong>
+            <span className="nowrap">6 dust tokens →</span> <span className="nowrap">1 swap → $CASHY</span>
+          </strong>
         </div>
       )}
       <svg className="stage-art" viewBox="0 0 400 520" overflow="visible">
