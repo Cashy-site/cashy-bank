@@ -5,7 +5,12 @@ import react from "@vitejs/plugin-react";
 // (wrangler pages dev, which reads secrets from .dev.vars). The dev server forwards /api there.
 export default defineConfig({
   plugins: [react()],
-  build: { target: "es2022", sourcemap: false },
+  build: {
+    target: "es2022",
+    sourcemap: false,
+    // Never inline fonts as data: URLs; the CSP only allows fonts from our own origin ('self').
+    assetsInlineLimit: (file) => (/\.(woff2?|ttf|otf)$/.test(file) ? false : undefined),
+  },
   server: {
     port: 5180,
     strictPort: true,
