@@ -102,6 +102,15 @@ Other states:
 - **ETH:** converts the balance minus $0.30 kept back for gas.
 - **Done:** shows the CASHY balance. At 100,000 or more: "You qualify for Payday (2.14% of every trade, paid in NVDAc)", with the share and asset read from the Feel API. Below that, it shows how many more CASHY are needed.
 
+## Look and feel
+
+The reference boards are `docs/design/lobby-day@2x.png` and `docs/design/lobby-night@2x.png`.
+
+- **Fonts:** Inter Tight for text, JetBrains Mono for numbers. Both are self-hosted from the `@fontsource-variable` packages (the CSP allows fonts from our own origin only).
+- **Day/night:** follows the system setting until the ☀/☾ toggle is used. The choice is saved in localStorage under `based-bank:theme` (wrapped in try/catch). `public/theme-boot.js` applies it before first paint; it's an external file because the CSP forbids inline scripts. Colour tokens are at the top of `src/styles/app.css`.
+- **Stage:** `src/components/CashyStage.tsx` draws Cashy (the "point" pose from the Cashy character SVG, wand removed) holding a broom. The sway, broom swing, dust and bills are CSS animations and stop under `prefers-reduced-motion`. "SWEPT TODAY · 6 tokens → $CASHY" is decorative copy from the design, not live data.
+- **Preview pill:** "Preview mode: quotes only, no transaction is sent" shows only while `QUOTE_ONLY` is true.
+
 ## Config flags
 
 Plain variables live in `wrangler.toml`, which Cloudflare treats as the source of truth on deploy (the dashboard shows them read-only): `[env.preview.vars]` for Preview, `[env.production.vars]` for Production, and top-level `[vars]` for local `wrangler pages dev`. Blocks don't inherit from each other, so each lists every variable. Secrets are set with `wrangler pages secret put NAME --project-name cashy-bank` (add `--env preview` for Preview). Locally, use `.dev.vars` (copy `.dev.vars.example`).

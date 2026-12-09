@@ -6,6 +6,8 @@ import { loadConfig } from "./lib/api";
 import { makeWagmiConfig } from "./wagmi";
 import { App } from "./App";
 import { Closed } from "./screens/Closed";
+import "@fontsource-variable/inter-tight";
+import "@fontsource-variable/jetbrains-mono";
 import "./styles/app.css";
 
 const root = createRoot(document.getElementById("root")!);

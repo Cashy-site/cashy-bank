@@ -1,16 +1,22 @@
-import { Shell, Squares } from "../components/Shell";
+import { Shell } from "../components/Shell";
+import { CashyStage } from "../components/CashyStage";
 
 /** Shown while BASED_BANK_LIVE=false. */
 export function Closed() {
   return (
     <Shell>
-      <section className="hero">
-        <Squares />
-        <h1>The Based Bank is not open yet</h1>
-        <p className="lead">Digital banking for Base City citizens is coming soon. Opening news goes out on X first.</p>
-        <a className="btn" href="https://cashy.world/base-city/">
-          Back to Base City
-        </a>
+      <section className="hero split">
+        <div className="hero-copy">
+          <p className="eyebrow">BASE CITY · BASED BANK</p>
+          <h1>The Based Bank is not open yet.</h1>
+          <p className="lead">Digital banking for Base City citizens is coming soon. Opening news goes out on X first.</p>
+          <div className="hero-actions">
+            <a className="btn" href="https://cashy.world/base-city/">
+              Back to Base City
+            </a>
+          </div>
+        </div>
+        <CashyStage card={false} />
       </section>
     </Shell>
   );

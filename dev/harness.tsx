@@ -14,6 +14,8 @@ import { FALLBACK_CONFIG } from "../src/lib/api";
 import { CASHY, KYBER_ROUTERS, NATIVE, USDC } from "../src/config/tokens";
 import type { QuoteRequest } from "../src/lib/types";
 import type { WagmiConfig } from "../src/wagmi";
+import "@fontsource-variable/inter-tight";
+import "@fontsource-variable/jetbrains-mono";
 import "../src/styles/app.css";
 
 const params = new URLSearchParams(location.search);
