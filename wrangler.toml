@@ -38,7 +38,7 @@ ENABLE_ARBITRUM = "false"
 ENABLE_OPTIMISM = "false"
 ENABLE_ROBINHOOD = "false"
 BASED_BANK_LIVE = "true"
-QUOTE_ONLY = "true"
+QUOTE_ONLY = "false"
 
 [env.production.vars]
 KYBER_CLIENT_ID = "cashy-based-bank"
