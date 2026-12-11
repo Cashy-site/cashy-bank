@@ -1,6 +1,6 @@
 # Based Bank
 
-Turn your dust into CASHY. Based Bank is Cashy's own interface in Base City: connect a wallet, see small token balances on Base, and convert them into CASHY in a few signatures. CASHY lives on [Feel.cash](https://feel.cash/cashy-6).
+Turn your dust into CASHY. Based Bank is Cashy's own interface in Based City: connect a wallet, see small token balances on Base, and convert them into CASHY in a few signatures. CASHY lives on [Feel.cash](https://feel.cash/cashy-6).
 
 Runs at **https://bank.cashy.world** on Cloudflare Pages, like the other Cashy apps. Vite + React + wagmi/viem for the page, and Pages Functions (`functions/api/*`) as a small read-only proxy that keeps API keys server-side.
 

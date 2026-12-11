@@ -7,12 +7,12 @@ export function Closed() {
     <Shell>
       <section className="hero split">
         <div className="hero-copy">
-          <p className="eyebrow">BASE CITY · BASED BANK</p>
+          <p className="eyebrow">BASED CITY · BASED BANK</p>
           <h1>The Based Bank is not open yet.</h1>
-          <p className="lead">Digital banking for Base City citizens is coming soon. Opening news goes out on X first.</p>
+          <p className="lead">Digital banking for Based City citizens is coming soon. Opening news goes out on X first.</p>
           <div className="hero-actions">
-            <a className="btn" href="https://cashy.world/base-city/">
-              Back to Base City
+            <a className="btn" href="https://cashy.world/based-city/">
+              Back to Based City
             </a>
           </div>
         </div>
