@@ -30,6 +30,8 @@ describe("/api/health", () => {
     expect(res.headers.get("Cache-Control")).toBe("no-store");
     expect(d).toMatchObject({ ok: true, mode: "live", keys: { goplus: true, alchemy: false } });
     expect(d.counters.routes.health.ok).toBe(1);
+    // The clock starts on first use, never at 1970.
+    expect(Date.parse(d.counters.since)).toBeGreaterThan(Date.now() - 60_000);
     expect(text).not.toContain("secret-value");
   });
 

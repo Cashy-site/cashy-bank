@@ -9,11 +9,17 @@ type RouteCount = { ok: number; clientError: number; serverError: number; tooMan
 const EVENTS = ["kyberRateLimited", "buildsServed", "buildsRefusedPaused"] as const;
 export type StatEvent = (typeof EVENTS)[number];
 
-let since = Date.now();
+// Set on first use: in Workers the clock reads 0 while a module loads, so Date.now() at the top
+// level would say 1970.
+let since = 0;
+const start = (now: number) => {
+  if (!since) since = now;
+};
 const routes = new Map<string, RouteCount>();
 const events = new Map<StatEvent, number>();
 
-export function countRequest(route: string, status: number, ms: number): void {
+export function countRequest(route: string, status: number, ms: number, now = Date.now()): void {
+  start(now);
   const r = routes.get(route) ?? { ok: 0, clientError: 0, serverError: 0, tooMany: 0, msTotal: 0 };
   if (status === 429) r.tooMany += 1;
   else if (status >= 500) r.serverError += 1;
@@ -23,11 +29,13 @@ export function countRequest(route: string, status: number, ms: number): void {
   routes.set(route, r);
 }
 
-export function countEvent(name: StatEvent): void {
+export function countEvent(name: StatEvent, now = Date.now()): void {
+  start(now);
   events.set(name, (events.get(name) ?? 0) + 1);
 }
 
 export function statsSnapshot(now = Date.now()) {
+  start(now);
   const byRoute: Record<string, { ok: number; clientError: number; serverError: number; tooMany: number; avgMs: number }> = {};
   for (const [route, r] of [...routes].sort(([a], [b]) => a.localeCompare(b))) {
     const n = r.ok + r.clientError + r.serverError + r.tooMany;
@@ -41,8 +49,8 @@ export function statsSnapshot(now = Date.now()) {
   };
 }
 
-export function resetStats(now = Date.now()): void {
-  since = now;
+export function resetStats(): void {
+  since = 0;
   routes.clear();
   events.clear();
 }
