@@ -110,6 +110,14 @@ Other states:
 - `/security` (`security.html`, static, no wallet code) lists every contract called per chain, the services behind `/api`, the repo link and how to report a problem. `/.well-known/security.txt` points to @cashybase on X and cashy.world.
 - Titles and Open Graph tags say "Based Bank by Cashy".
 
+## Links from Based City
+
+- **City:** https://cashy.world/based-city/. The old `/base-city/...` links redirect there (301).
+- **Short link:** https://cashy.world/based-city/based-bank (302 here), and the old https://cashy.world/base-city/based-bank still lands here.
+- **On the city side** (cashy-site `public/based-city/`): clicking the bank building opens https://bank.cashy.world in a new tab. Its board reads NOW OPEN · PREVIEW, and the City Guide lists "Based Bank · Now open · Preview · Turn forgotten dust on Base into $CASHY." If this bank closes or leaves preview, change those there too. See cashy-site `docs/based-city.md`.
+- **This app's "Based City" links** (header subtitle, header nav, footer, closed screen, `/security`) all point to https://cashy.world/based-city/.
+- ⚠️ **The old Base City sync must stay off.** The private repo `nikitaskalinin-maker/cashy-base-city` still has an active "Sync Base City to the site" workflow. It pushes into cashy-site's `public/base-city/` (its target `ivantornado/cashy-site` now redirects to `Cashy-site/cashy-site`). It is harmless only because its `CASHY_SITE_TOKEN` secret isn't set. Don't add that secret; disable the workflow or archive that repo.
+
 ## Look and feel
 
 The reference boards are `docs/design/lobby-day@2x.png` and `docs/design/lobby-night@2x.png`.
