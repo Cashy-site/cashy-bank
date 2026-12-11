@@ -189,7 +189,7 @@ What users see:
 
 **Then make it stick:** commit the `wrangler.toml` change on a branch, open a PR and merge it. Until it is on `main`, the next merge to `main` deploys `QUOTE_ONLY = "false"` again.
 
-**Without your Mac:** Cloudflare dashboard → Workers & Pages → `cashy-bank` → Deployments → the last Production deployment from before go-live → ⋯ → Rollback. This is untested: check `https://bank.cashy.world/api/health` shows `"mode":"quote-only"` afterwards, and make it stick with the same PR.
+**Without your Mac:** Cloudflare dashboard → Workers & Pages → `cashy-bank` → Deployments → the last Production deployment from before go-live (as of 11 Dec 2026: `10533dc2`, from commit `510dba4`, quote-only) → ⋯ → Rollback. That also rolls back any code merged since. This is untested: check `https://bank.cashy.world/api/health` shows `"mode":"quote-only"` afterwards, and make it stick with the same PR.
 
 **Going live again** is a normal PR that sets `QUOTE_ONLY = "false"` (checks, merge, deploy). The script refuses to resume Production.
 
@@ -203,7 +203,7 @@ npm run pause -- --preview
 npm run resume -- --preview
 ```
 
-DRILL_RESULT
+Drill, 11 Dec 2026: pause took 20 s from start to the site reporting quote-only, resume 22 s. While paused, `/api/build` answered `403 paused`, new page loads showed the Preview pill, and `wrangler.toml` came back unchanged after resume. Run from a branch other than `main`, `npm run pause` refuses to touch Production.
 
 ## Health: `/api/health`
 

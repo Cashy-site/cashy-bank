@@ -43,8 +43,10 @@ if (!preview) {
 // 1. Flip the flag in [env.<target>.vars] only.
 const toml = readFileSync("wrangler.toml", "utf8");
 const header = `[env.${target}.vars]`;
-const start = toml.indexOf(header);
-if (start < 0) die(`${header} not found in wrangler.toml`);
+// The section header on a line of its own (the file's comments mention the same names).
+const headerAt = new RegExp(`^\\[env\\.${target}\\.vars\\][ \\t]*$`, "m").exec(toml);
+if (!headerAt) die(`${header} not found in wrangler.toml`);
+const start = headerAt.index;
 const nextBlock = toml.indexOf("\n[", start + header.length);
 const end = nextBlock < 0 ? toml.length : nextBlock;
 const block = toml.slice(start, end);
