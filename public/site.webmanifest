@@ -1,0 +1,11 @@
+{
+  "name": "Cashy",
+  "short_name": "Cashy",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ],
+  "theme_color": "#0000FF",
+  "background_color": "#0000FF",
+  "display": "browser"
+}
