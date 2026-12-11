@@ -8,6 +8,7 @@ export interface Env {
   KYBER_CLIENT_ID?: string;
   LIFI_INTEGRATOR?: string;
   GOPLUS_APP_KEY?: string;
+  GOPLUS_APP_SECRET?: string;
   WALLETCONNECT_PROJECT_ID?: string;
   INTEGRATOR_FEE_BPS?: string;
   FEE_RECEIVER?: string;

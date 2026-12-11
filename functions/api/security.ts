@@ -3,6 +3,7 @@
 //   (a token launched on Feel.cash counts as known). Only contract addresses go upstream.
 // The page decides the tier. A source that fails or has no data answers null, never "safe".
 import { api, enabledChain, HttpError, isAddress, pool, readJson, upstream } from "../_lib/proxy";
+import { goplusBatch } from "../_lib/goplus";
 import { CHAIN_IDS } from "../../src/config/tokens";
 import type { FeelData, HoneypotData } from "../../src/lib/types";
 
@@ -22,26 +23,9 @@ export const onRequest = api("security", ["POST"], async ({ request, env }) => {
   const down: Record<string, Set<"goplus" | "honeypot" | "feel">> = Object.fromEntries(addresses.map((a) => [a, new Set()]));
   const goplus: Record<string, Record<string, unknown>> = {};
   for (let i = 0; i < addresses.length; i += 20) {
-    const chunk = addresses.slice(i, i + 20);
-    const markDown = () => chunk.forEach((a) => down[a].add("goplus"));
-    try {
-      const res = await upstream(
-        `https://api.gopluslabs.io/api/v1/token_security/${chainId}?contract_addresses=${chunk.join(",")}`,
-        { headers: { Accept: "application/json" } },
-      );
-      if (!res.ok) {
-        markDown();
-        continue;
-      }
-      const d = (await res.json()) as { code?: number; result?: Record<string, Record<string, unknown>> };
-      if (d.code !== 1 || !d.result) {
-        markDown();
-        continue;
-      }
-      for (const [addr, r] of Object.entries(d.result)) if (r && Object.keys(r).length) goplus[addr.toLowerCase()] = r;
-    } catch {
-      markDown();
-    }
+    const b = await goplusBatch(env, chainId, addresses.slice(i, i + 20));
+    Object.assign(goplus, b.data);
+    for (const a of b.down) down[a]?.add("goplus");
   }
 
   // Honeypot.is: its errors ("pair not found", timeouts) are "no data", never "safe".

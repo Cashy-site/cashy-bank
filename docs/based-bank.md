@@ -147,7 +147,8 @@ Current values: both Preview and Production have `BASED_BANK_LIVE=true` and `QUO
 | `WALLETCONNECT_PROJECT_ID` | – | Shows the WalletConnect option when set |
 | `KYBER_CLIENT_ID` | `cashy-based-bank` | Sent as `x-client-id` |
 | `LIFI_INTEGRATOR` | `cashy` | v2 |
-| `GOPLUS_APP_KEY` | – | Unused in v1 (public tier). Authenticated GoPlus also needs an app secret: add both if rate limits bite |
+| `GOPLUS_APP_KEY` | – | **Secret.** GoPlus app key. Without it GoPlus checks only the first token per batch and rate-limits Cloudflare (code 4029), so unknown tokens stay red |
+| `GOPLUS_APP_SECRET` | – | **Secret.** Pairs with the key. The proxy signs in (`sha1(key + time + secret)`), caches the access token per isolate for at most 30 minutes, and never logs either |
 | `INTEGRATOR_FEE_BPS` / `FEE_RECEIVER` | `0` / – | Off. When both are set, KyberSwap charges it on the input and the preview shows "Based Bank fee" as its own line |
 | `MAX_PRICE_IMPACT_BPS` | `500` | Block above this |
 | `WARN_PRICE_IMPACT_BPS` | `200` | Warn above this |
@@ -176,6 +177,7 @@ Set `BASED_BANK_LIVE = "false"` in `[env.production.vars]` of `wrangler.toml`, m
 | **Tiny CASHY pool** | Price impact is checked in the preview and again before the final buy. Above 5% the buy is blocked, and the user can take USDC or split into rounds |
 | **KyberSwap down / route gone** | Scan shows "no route". Preview shows an error. Mid-run, the step fails, nothing more is sent, and the user keeps what they have (tokens or USDC) |
 | **Route changed between quote and build** | `build` returns "The route changed. Refresh the quote and try again." |
+| **No GoPlus key** | GoPlus answers only the first token per batch and rate-limits Cloudflare. Every token it didn't check counts as "down", so unknown tokens are red |
 | **GoPlus or Honeypot.is down** | Every unknown token is blocked ("Security check unavailable right now"). Allowlisted, partner and Feel.cash-launch tokens still work (a Feel launch is still blocked if its sell test fails) |
 | **Alchemy eth_call down (sell test)** | Unlisted tokens that aren't Feel.cash launches are blocked as "Couldn't run the sell test" |
 | **Honeypot.is "pair not found" (4xx)** | Counts as "no data", not an outage |

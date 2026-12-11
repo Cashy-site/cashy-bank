@@ -1,5 +1,8 @@
 # Copy to .dev.vars (git-ignored) and fill in. Read by `wrangler pages dev`.
 ALCHEMY_API_KEY=
+# Optional locally. Without them GoPlus checks one token per batch, so unknown tokens stay red.
+GOPLUS_APP_KEY=
+GOPLUS_APP_SECRET=
 WALLETCONNECT_PROJECT_ID=
 BASED_BANK_LIVE=true
 QUOTE_ONLY=true
