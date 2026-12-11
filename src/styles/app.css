@@ -1134,3 +1134,71 @@ table.vault {
     font-size: 0.9rem;
   }
 }
+
+/* Passive "other network" note (no button: the switch is asked only at Sign). */
+.panel.note {
+  padding: 14px 20px;
+  color: var(--muted);
+}
+
+/* /security page */
+.doc h1 {
+  margin: 8px 0 12px;
+}
+.doc .panel h2 {
+  margin-top: 0;
+}
+.doc-list {
+  margin: 0;
+  padding-left: 1.25em;
+  line-height: 1.6;
+}
+.doc-list li + li {
+  margin-top: 6px;
+}
+.doc code {
+  font-family: var(--mono);
+  font-size: 0.85em;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: var(--bg);
+}
+.addr-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.addr-table th,
+.addr-table td {
+  padding: 10px 8px;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.addr-table th {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.addr-table .mono,
+.doc .small .mono {
+  word-break: break-all;
+}
+@media (max-width: 640px) {
+  .addr-table thead {
+    display: none;
+  }
+  .addr-table tr {
+    display: block;
+    border-top: 1px solid var(--line);
+    padding: 8px 0;
+  }
+  .addr-table td {
+    display: block;
+    border: 0;
+    padding: 4px 0;
+  }
+}

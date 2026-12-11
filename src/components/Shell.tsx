@@ -15,6 +15,7 @@ export function Shell({ children, actions, quoteOnly }: { children: ReactNode; a
         </a>
         <nav className="top-nav" aria-label="Cashy">
           <a href="https://cashy.world/base-city/">Base City</a>
+          <a href="/security">Security</a>
           <a href="https://cashy.world/">cashy.world</a>
         </nav>
         <button
@@ -52,6 +53,10 @@ export function Shell({ children, actions, quoteOnly }: { children: ReactNode; a
         <p className="foot-links">
           <a href="https://cashy.world/">cashy.world</a>
           <a href="https://cashy.world/base-city/">Base City</a>
+          <a href="/security">Security &amp; contracts</a>
+          <a href="https://github.com/Cashy-site/cashy-bank" target="_blank" rel="noreferrer">
+            Source code
+          </a>
           <a href="https://x.com/cashybase" target="_blank" rel="noreferrer">
             X
           </a>

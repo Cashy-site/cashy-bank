@@ -50,7 +50,7 @@ export function classifyToken({ chain, token, security, quote, thresholdUsd, per
     const verdict = assessSecurity(chain, token.address, security);
     const reasons = verdict.safe ? [] : [...verdict.reasons];
     if (!isAllowlisted(chain, token.address)) {
-      if (sym.hadLink || name.hadLink) reasons.push("link in token name (scam airdrop pattern)");
+      if (sym.hadLink || name.hadLink) reasons.push("link in token name (common scam pattern)");
       if (KNOWN_SYMBOLS.has(sym.text.toUpperCase())) reasons.push(`not the real ${sym.text} (lookalike)`);
     }
     if (reasons.length) return { ...base, status: "blocked", reasons };

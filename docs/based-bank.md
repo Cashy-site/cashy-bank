@@ -102,6 +102,14 @@ Other states:
 - **ETH:** converts the balance minus $0.30 kept back for gas.
 - **Done:** shows the CASHY balance. At 100,000 or more: "You qualify for Payday (2.14% of every trade, paid in NVDAc)", with the share and asset read from the Feel API. Below that, it shows how many more CASHY are needed.
 
+## Wallet warnings (what keeps wallets from flagging the page)
+
+- Connecting asks for the address only: `eth_requestAccounts`. The injected connector runs with `shimDisconnect: false` (otherwise it opens a permissions request), and Base Account goes through a small wrapper (`baseAccountPlain` in `src/wagmi.ts`) instead of the stock `wallet_connect`.
+- Nothing asks the wallet to switch network on page load or on connect. If the wallet is on another network the page shows a passive note; `src/lib/wallet.ts` asks for Base right before the first transaction, after the user pressed Sign.
+- No `eth_sign`, `personal_sign`, typed data, Permit, Permit2 or `setApprovalForAll` anywhere. `test/guards/wallet-hygiene.test.ts` greps for them, checks the copy has no "claim", "airdrop", "reward" or "free" (the scam filter in `sanitize.ts` is the one exception: it has to name those words to strip them from token names), and checks that `/security` lists exactly the contracts in `src/config/tokens.ts`.
+- `/security` (`security.html`, static, no wallet code) lists every contract called per chain, the services behind `/api`, the repo link and how to report a problem. `/.well-known/security.txt` points to @cashybase on X and cashy.world.
+- Titles and Open Graph tags say "Based Bank by Cashy".
+
 ## Look and feel
 
 The reference boards are `docs/design/lobby-day@2x.png` and `docs/design/lobby-night@2x.png`.

@@ -6,7 +6,7 @@ import type { Preview } from "./lib/plan";
 import type { Step } from "./lib/execute";
 import type { WagmiConfig } from "./wagmi";
 import { Shell } from "./components/Shell";
-import { ConnectModal, SwitchToBase, WalletButton } from "./components/Connect";
+import { ConnectModal, OtherNetworkNote, WalletButton } from "./components/Connect";
 import { Lobby } from "./screens/Lobby";
 import { Scan } from "./screens/Scan";
 import { Vault } from "./screens/Vault";
@@ -67,7 +67,7 @@ export function App({ cfg, wagmiConfig }: { cfg: AppConfig; wagmiConfig: WagmiCo
       )}
       {current !== "lobby" && (
         <div className="flow">
-          {wrongChain && <SwitchToBase />}
+          {wrongChain && <OtherNetworkNote />}
           {current === "scan" && address && (
             <Scan
               cfg={cfg}

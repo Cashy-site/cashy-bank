@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useConnect, useConnection, useConnectors, useDisconnect, useSwitchChain } from "wagmi";
-import { base } from "wagmi/chains";
+import { useConnect, useConnection, useConnectors, useDisconnect } from "wagmi";
 import { shortAddress } from "../lib/format";
 
 export function ConnectButtons() {
@@ -11,7 +10,7 @@ export function ConnectButtons() {
   return (
     <div className="connect">
       {list.map((c) => (
-        <button key={c.uid} className="btn ghost wallet-option" disabled={isPending} onClick={() => connect({ connector: c, chainId: base.id })}>
+        <button key={c.uid} className="btn ghost wallet-option" disabled={isPending} onClick={() => connect({ connector: c })}>
           {isPending && variables?.connector === c ? "Connecting…" : c.id === "injected" ? "Browser wallet" : c.name}
         </button>
       ))}
@@ -80,14 +79,12 @@ export function WalletButton({ onConnect }: { onConnect: () => void }) {
   );
 }
 
-export function SwitchToBase() {
-  const { mutate, isPending } = useSwitchChain();
+/** Passive note, no button: the wallet is only asked to switch to Base when the user signs. */
+export function OtherNetworkNote() {
   return (
-    <div className="panel warn">
-      <p>Your wallet is on another network. Based Bank works on Base.</p>
-      <button className="btn" disabled={isPending} onClick={() => mutate({ chainId: base.id })}>
-        Switch to Base
-      </button>
-    </div>
+    <p className="panel note small">
+      Your wallet is on another network. That's fine for scanning and previewing; your wallet will ask to switch to Base when you press
+      Sign.
+    </p>
   );
 }
