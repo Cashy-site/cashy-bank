@@ -1255,3 +1255,12 @@ table.vault {
 .tier-icon {
   margin-right: 0.3em;
 }
+
+/* "New service: start with small amounts." on its own line under Sign. */
+.bar-note {
+  flex-basis: 100%;
+  margin: 0;
+  text-align: right;
+  font-size: 0.8rem;
+  color: var(--muted);
+}

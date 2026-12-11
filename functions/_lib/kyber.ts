@@ -5,6 +5,7 @@
 // a bucket of roughly 15-20 calls that refills within a few seconds). A 429 is "busy", never
 // "no route": the page shows the difference and retries.
 import { upstream } from "./proxy";
+import { countEvent } from "./stats";
 
 export const KYBER_RETRIES = 2;
 const BACKOFF_MS = [900, 1800];
@@ -15,6 +16,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export async function kyberFetch(url: string, init: RequestInit = {}, timeoutMs = 8000, wait = sleep): Promise<Response> {
   for (let attempt = 0; ; attempt++) {
     const res = await upstream(url, init, timeoutMs);
+    if (res.status === 429) countEvent("kyberRateLimited");
     if (res.status !== 429 || attempt >= KYBER_RETRIES) return res;
     await res.body?.cancel();
     await wait(BACKOFF_MS[attempt] + Math.floor(Math.random() * 300));

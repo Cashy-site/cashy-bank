@@ -37,8 +37,10 @@ React + wagmi/viem                               config   → flags from env var
 | `src/lib/plan.ts` | Preview: each token → CASHY, impact, gas, signatures, split, USDC-only |
 | `src/lib/execute.ts` | Approve (exact) → swap → buy, sequential or EIP-5792 batch |
 | `src/lib/wallet.ts` | The wallet side, using wagmi actions |
-| `functions/_lib/proxy.ts` | Upstream host allowlist, CORS, rate limit, logging |
-| `functions/api/*.ts` | The six endpoints |
+| `functions/_lib/proxy.ts` | Upstream host allowlist, CORS, rate limit, logging, the `QUOTE_ONLY` reading |
+| `functions/_lib/stats.ts` | In-memory counters for `/api/health` (route and status class only) |
+| `functions/api/*.ts` | The endpoints: balances, security, quote, selltest, build, config, feel, health |
+| `scripts/killswitch.mjs` | `npm run pause`: Production back to quote-only (see Kill switch) |
 | `dev/harness.html` | Dev-only page: a mock wallet and canned data for clicking through every screen |
 
 ## APIs used
@@ -91,6 +93,7 @@ Other states:
 
 ## Preview and execution
 
+- **Under Sign:** "New service: start with small amounts." is always shown.
 - **Price impact** = 1 − (CASHY out ÷ CASHY a $0.10 reference buy would give at the same rate). The Feel fee is in both quotes, so it cancels out and gets its own line. Above 2% shows a yellow warning. Above 5% blocks, and the user can pick "Receive USDC instead" (swap to USDC and stop) or "Split into smaller rounds" (the smallest tokens, up to about half the value).
 - **Live check (7 Dec 2026, USDC → CASHY on KyberSwap, route USDC → NVDAc on Aerodrome → CASHY in the Feel/Doppler pool).** Feel.cash has no public quote endpoint, so the comparison is against Feel's spot price. The $0.10 reference buy lands 3.12% under spot (the 3% fee plus about 0.1% for the NVDAc hop), which shows the fee is inside every quote. "You receive" is the quote as it stands, and the fee line is display only, so the fee is never counted twice.
 
@@ -143,7 +146,7 @@ The reference boards are `docs/design/lobby-day@2x.png` and `docs/design/lobby-n
 
 Plain variables live in `wrangler.toml`, which Cloudflare treats as the source of truth on deploy (the dashboard shows them read-only): `[env.preview.vars]` for Preview, `[env.production.vars]` for Production, and top-level `[vars]` for local `wrangler pages dev`. Blocks don't inherit from each other, so each lists every variable. Secrets are set with `wrangler pages secret put NAME --project-name cashy-bank` (add `--env preview` for Preview). Locally, use `.dev.vars` (copy `.dev.vars.example`).
 
-Current values: both Preview and Production have `BASED_BANK_LIVE=true` and `QUOTE_ONLY=true`. For the first real $1 run, set `QUOTE_ONLY = "false"` in `[env.preview.vars]` only and redeploy the preview.
+Current values: both have `BASED_BANK_LIVE=true`. Preview has `QUOTE_ONLY=false` (real swaps, for testing); Production has `QUOTE_ONLY=true` until go-live.
 
 | Name | Default | Meaning |
 |---|---|---|
@@ -160,13 +163,61 @@ Current values: both Preview and Production have `BASED_BANK_LIVE=true` and `QUO
 | `ENABLE_ARBITRUM` / `ENABLE_OPTIMISM` | `false` | v2. The proxy refuses those chains while false. Ethereum mainnet is never accepted |
 | `ENABLE_ROBINHOOD` | `false` | v3 |
 | `BASED_BANK_LIVE` | `false` if unset | `false` = the page shows "not open yet" and does nothing else |
-| `QUOTE_ONLY` | `true` | Dry run: the full flow and preview work, and the Sign button becomes "Quote only, no transaction sent". Only an explicit `false` turns it off |
+| `QUOTE_ONLY` | `true` | Dry run: the full flow and preview work, the Sign button becomes "Quote only, no transaction sent", and `/api/build` refuses every request (`paused`). Only exactly `false` (any case, spaces ignored) turns it off: `1`, `yes`, a typo or a missing value all keep it on |
 
 If `/api/config` cannot be reached, the page falls back to closed and quote-only.
 
+## Kill switch: Production back to quote-only within 2 minutes
+
+Use it for anything you're unsure about: a bad swap report, a KyberSwap or GoPlus incident, numbers that look wrong. Pausing is always safe. Based Bank holds nothing, users keep their tokens, and quotes keep working; only signing stops.
+
+**From your Mac (tested, about a minute):**
+
+```bash
+cd ~/dev/cashy-bank && git checkout main && git pull
+```
+
+```bash
+npm run pause
+```
+
+`scripts/killswitch.mjs` refuses to run unless you're on a clean `main` that matches `origin/main` (so it redeploys exactly what is live). It sets `QUOTE_ONLY = "true"` in `[env.production.vars]`, builds, deploys with your own `wrangler` login (no GitHub, no CI), and waits until `https://bank.cashy.world/api/config` and `/api/health` both say quote-only. It prints how long it took.
+
+What users see:
+- New page loads: the Preview pill and a disabled "Quote only, no transaction sent" button.
+- Tabs that were already open: `/api/build` refuses every request with `paused`, so pressing Sign shows "Based Bank is paused right now. Nothing was sent." A run that is mid-way stops at its next step ("Nothing more was sent; what already went through stays done."). A transaction the user already signed in their wallet is on Base and can't be recalled by anyone.
+
+**Then make it stick:** commit the `wrangler.toml` change on a branch, open a PR and merge it. Until it is on `main`, the next merge to `main` deploys `QUOTE_ONLY = "false"` again.
+
+**Without your Mac:** Cloudflare dashboard → Workers & Pages → `cashy-bank` → Deployments → the last Production deployment from before go-live → ⋯ → Rollback. This is untested: check `https://bank.cashy.world/api/health` shows `"mode":"quote-only"` afterwards, and make it stick with the same PR.
+
+**Going live again** is a normal PR that sets `QUOTE_ONLY = "false"` (checks, merge, deploy). The script refuses to resume Production.
+
+**Drill on Preview** (the same script against `preview.cashy-bank.pages.dev`; it leaves `wrangler.toml` as it found it):
+
+```bash
+npm run pause -- --preview
+```
+
+```bash
+npm run resume -- --preview
+```
+
+DRILL_RESULT
+
+## Health: `/api/health`
+
+`GET https://bank.cashy.world/api/health` answers with:
+- `mode`: `"quote-only"` or `"live"`;
+- `chains`: which chains are open;
+- `keys`: whether the Alchemy and GoPlus keys are configured (`true`/`false`, never the values);
+- `counters`: per endpoint, how many answers were `ok`, `clientError` (4xx), `serverError` (5xx) and `tooMany` (our 429), with the average ms; plus `kyberRateLimited` (429s from KyberSwap, before retries), `buildsServed` (swaps built for a wallet to sign; not proof they were signed) and `buildsRefusedPaused` (Sign pressed while paused).
+
+Counters are kept in memory in one Worker isolate: a sample since `since`, not an all-time total. Cloudflare runs several isolates and recycles them, so two reloads can show different numbers. Use the Pages Functions metrics in the Cloudflare dashboard for totals. The endpoint is `no-store` and rate-limited like the rest. It never shows addresses, IPs, amounts or bodies.
+
 ## Turning the page off
 
-Set `BASED_BANK_LIVE = "false"` in `[env.production.vars]` of `wrangler.toml`, merge, and let the deploy run (or deploy by hand with `wrangler pages deploy --branch main`). Dashboard edits don't stick: the next deploy overwrites them from `wrangler.toml`. The page then shows "The Based Bank is not open yet". To stop transactions but keep quotes, set `QUOTE_ONLY = "true"` there instead. Based City (cashy-site) links here separately: the bank building opens bank.cashy.world and shows a NOW OPEN · PREVIEW board, set in `public/based-city/` there. Change that too if the bank closes.
+Set `BASED_BANK_LIVE = "false"` in `[env.production.vars]` of `wrangler.toml`, merge, and let the deploy run (or deploy by hand with `wrangler pages deploy --branch main`). Dashboard edits don't stick: the next deploy overwrites them from `wrangler.toml`. The page then shows "The Based Bank is not open yet". To stop transactions but keep quotes, use the kill switch above instead. Based City (cashy-site) links here separately: the bank building opens bank.cashy.world and shows a NOW OPEN · PREVIEW board, set in `public/based-city/` there. Change that too if the bank closes.
 
 ## Rate limit and CORS
 

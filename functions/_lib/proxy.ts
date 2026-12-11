@@ -1,4 +1,5 @@
 import { ADDRESS_RE, chainKeyFromId, type ChainKey } from "../../src/config/tokens";
+import { countRequest } from "./stats";
 
 // Shared plumbing for every /api function: upstream allowlist, CORS, rate limit, logging.
 // Logs carry the route, status and latency only. Never addresses, bodies or keys.
@@ -59,6 +60,11 @@ export async function upstream(url: string, init: RequestInit = {}, timeoutMs = 
 export function flag(v: string | undefined, fallback: boolean): boolean {
   if (v === undefined || v === "") return fallback;
   return v.trim().toLowerCase() === "true";
+}
+
+/** Quote-only (no transactions) unless QUOTE_ONLY is exactly "false": a typo or "1" keeps it safe. */
+export function quoteOnly(env: Env): boolean {
+  return (env.QUOTE_ONLY ?? "").trim().toLowerCase() !== "false";
 }
 
 export function int(v: string | undefined, fallback: number): number {
@@ -152,8 +158,10 @@ export function api(route: string, methods: string[], handler: Handler) {
       }
     }
     // Status and latency only.
+    const ms = Date.now() - started;
     // eslint-disable-next-line no-console
-    console.log(JSON.stringify({ route, status: res.status, ms: Date.now() - started }));
+    console.log(JSON.stringify({ route, status: res.status, ms }));
+    countRequest(route, res.status, ms);
     return res;
   };
 }

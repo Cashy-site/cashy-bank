@@ -1,5 +1,5 @@
 // GET /api/config: the public flags the page needs. No secrets here.
-import { api, flag, int, isAddress } from "../_lib/proxy";
+import { api, flag, int, isAddress, quoteOnly } from "../_lib/proxy";
 import { MAX_SLIPPAGE_BPS } from "../../src/config/rules";
 
 export const onRequest = api("config", ["GET"], async ({ env }) => {
@@ -10,7 +10,7 @@ export const onRequest = api("config", ["GET"], async ({ env }) => {
     body: {
       live: flag(env.BASED_BANK_LIVE, false),
       // Fail safe: anything but an explicit "false" keeps the dry-run on.
-      quoteOnly: flag(env.QUOTE_ONLY, true),
+      quoteOnly: quoteOnly(env),
       chains: {
         base: true,
         arbitrum: flag(env.ENABLE_ARBITRUM, false),

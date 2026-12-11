@@ -13,7 +13,9 @@
     "lint": "eslint . && npm run typecheck",
     "test": "vitest run",
     "test:secrets": "REQUIRE_DIST=1 vitest run test/guards/secrets.test.ts",
-    "preview": "wrangler pages dev dist"
+    "preview": "wrangler pages dev dist",
+    "pause": "node scripts/killswitch.mjs pause",
+    "resume": "node scripts/killswitch.mjs resume"
   },
   "dependencies": {
     "@base-org/account": "^2.6.0",

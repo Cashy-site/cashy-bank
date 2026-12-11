@@ -259,6 +259,7 @@ export function PreviewScreen({
             Sign in wallet
           </button>
         )}
+        <p className="bar-note">New service: start with small amounts.</p>
       </div>
     </section>
   );

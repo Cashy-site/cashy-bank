@@ -265,5 +265,11 @@ export function runErrorMessage(e: unknown, steps: Step[]): string {
       : "You rejected the request in your wallet. Nothing was sent.";
   }
   const first = e instanceof Error ? e.message.split("\n")[0].trim() : "";
+  // The server's kill switch (quote-only mode) refuses every build.
+  if (first === "paused") {
+    return anyDone
+      ? "Based Bank is paused right now. Nothing more was sent; what already went through stays done."
+      : "Based Bank is paused right now. Nothing was sent.";
+  }
   return first || "Something went wrong. Nothing more was sent.";
 }

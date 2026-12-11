@@ -56,7 +56,7 @@ A merge to `main` runs lint, tests, build and the secret check, then `wrangler p
 One-time setup (Cloudflare dashboard):
 1. Create the Pages project `cashy-bank` (direct upload) in the Cashy account and add the custom domain `bank.cashy.world`.
 2. Add the secrets `ALCHEMY_API_KEY` and `WALLETCONNECT_PROJECT_ID` with `wrangler pages secret put NAME --project-name cashy-bank`, once plain and once with `--env preview`.
-3. Plain variables are in `wrangler.toml` (`[env.preview.vars]` and `[env.production.vars]`), not the dashboard. Both start with `BASED_BANK_LIVE=true` and `QUOTE_ONLY=true`. For the first real $1 run, flip `QUOTE_ONLY` in the preview block only.
+3. Plain variables are in `wrangler.toml` (`[env.preview.vars]` and `[env.production.vars]`), not the dashboard. Both start with `BASED_BANK_LIVE=true` and `QUOTE_ONLY=true`; only exactly `"false"` turns quote-only off.
 4. Add the repo secret `CLOUDFLARE_API_TOKEN` (Pages edit).
 5. Add a WAF rate-limiting rule: `bank.cashy.world/api/*`, 60 requests per minute per IP.
 
@@ -67,6 +67,8 @@ npm run build && npx wrangler pages deploy --project-name cashy-bank --branch pr
 ```
 
 That serves the page at `https://preview.cashy-bank.pages.dev`.
+
+**Kill switch:** `npm run pause` puts Production back into quote-only mode in about a minute (from an up-to-date `main`). `GET /api/health` shows the mode and request counters. Both are described in `docs/based-bank.md`.
 
 ## Licence
 

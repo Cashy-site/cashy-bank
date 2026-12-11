@@ -19,4 +19,10 @@ export default tseslint.config(
       "no-console": ["error", { allow: ["warn", "error"] }],
     },
   },
+  {
+    // Operator scripts (kill switch) run on your machine and print progress; they never see requests.
+    files: ["scripts/**"],
+    languageOptions: { globals: { process: "readonly", console: "readonly", fetch: "readonly", setTimeout: "readonly" } },
+    rules: { "no-console": "off" },
+  },
 );
