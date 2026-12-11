@@ -99,19 +99,23 @@ export function Vault({
                     <td>
                       {/* Token names are plain text, never links. */}
                       <span className="sym">
-                        <span aria-label={TIER_LABEL[r.tier]} title={TIER_LABEL[r.tier]}>
+                        <span className="tier-icon" aria-label={TIER_LABEL[r.tier]} title={TIER_LABEL[r.tier]}>
                           {TIER_ICON[r.tier]}
                         </span>{" "}
                         {r.symbol}
                       </span>
                       <span className="name">{r.name}</span>
+                      {/* Phones hide the balance column; the balance shows here instead. */}
+                      <span className="bal-inline">
+                        {tokenAmount(r.balance, r.decimals)} {r.symbol}
+                      </span>
                       {r.tier === "blocked" && r.reasons.length > 0 && <span className="why">Blocked: {r.reasons.join(" · ")}</span>}
                       {r.tier !== "blocked" && r.checks.length > 0 && <span className="checks">{r.checks.join(" · ")}</span>}
                       {r.tier !== "blocked" && r.reasons.length > 0 && <span className="why">⚠️ {r.reasons.join(" · ")}</span>}
                       {r.tier === "unverified" && <span className="unverified-note">{UNVERIFIED_NOTE}</span>}
                     </td>
                     <td className="num">{tokenAmount(r.balance, r.decimals)}</td>
-                    <td className="num">{showValue(r) ? usd(r.valueUsd) : r.valueUsd > 0 ? <span className="muted">≈{usd(r.valueUsd)}</span> : "–"}</td>
+                    <td className="num">{showValue(r) ? usd(r.valueUsd) : r.valueUsd >= 0.005 ? <span className="muted">≈{usd(r.valueUsd)}</span> : "–"}</td>
                     <td className="num">{showValue(r) ? usd(r.gasUsd, 3) : "–"}</td>
                     <td className="num">{showValue(r) ? usd(r.netUsd) : "–"}</td>
                   </tr>

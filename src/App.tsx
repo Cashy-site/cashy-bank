@@ -14,12 +14,12 @@ import { PreviewScreen } from "./screens/Preview";
 import { Execute } from "./screens/Execute";
 import { Done } from "./screens/Done";
 import { DEFAULT_DUST_THRESHOLD, DUST_THRESHOLDS } from "./config/rules";
-import { clearRunState, loadSavedRun, loadSelection, saveThreshold } from "./lib/session";
+import { clearRunState, loadSavedRun, loadSelection, savePicked, saveThreshold } from "./lib/session";
 
 type Screen = "lobby" | "scan" | "vault" | "preview" | "execute" | "done";
 
-// Each screen has its own URL, so a refresh or a shared deep link lands in the right place.
-// public/_redirects serves index.html for these paths.
+// Each screen has its own URL, so a refresh, a deep link or the browser's back/forward lands in the
+// right place. public/_redirects serves the app for these paths; anything else gets the 404 page.
 const PATHS: Record<Screen, string> = { lobby: "/", scan: "/scan", vault: "/vault", preview: "/preview", execute: "/execute", done: "/done" };
 const screenFromPath = (p: string): Screen =>
   (Object.entries(PATHS).find(([, path]) => path !== "/" && (p === path || p === `${path}/`))?.[0] as Screen | undefined) ?? "lobby";
@@ -51,19 +51,32 @@ export function App({ cfg, wagmiConfig }: { cfg: AppConfig; wagmiConfig: WagmiCo
   const [runMessage, setRunMessage] = useState<string | null>(null);
   const [restoredRun, setRestoredRun] = useState(false);
   const [resume, setResume] = useState<Resume>(null);
+  const [autoScan, setAutoScan] = useState(false);
   const [vaultPicked, setVaultPicked] = useState<string[] | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [scanAfterConnect, setScanAfterConnect] = useState(false);
   const closePicker = useCallback(() => setPickerOpen(false), []);
+  // True from Sign until the run ends: Back can't leave the progress screen meanwhile.
+  const runActive = useRef(false);
+  // The last screen change came from the browser's back/forward (so the URL is already right).
+  const fromPop = useRef(false);
 
   const reconnecting = status === "reconnecting" || status === "connecting";
   // Disconnecting always goes back to the lobby.
   const current: Screen = !isConnected || !address ? "lobby" : screen;
 
-  // Keep the URL in step with the screen (replace, so Back still leaves the app as before).
+  // Keep the URL in step with the screen. Moving forward pushes a history entry, so the browser's
+  // Back button walks back through the screens.
   useEffect(() => {
     if (pending) return;
-    if (window.location.pathname !== PATHS[current]) window.history.replaceState(null, "", PATHS[current]);
+    const want = PATHS[current];
+    if (window.location.pathname === want) {
+      fromPop.current = false;
+      return;
+    }
+    if (fromPop.current || current === "lobby") window.history.replaceState(null, "", want);
+    else window.history.pushState(null, "", want);
+    fromPop.current = false;
   }, [current, pending]);
 
   // Each screen starts at the top (phones keep the old scroll position otherwise).
@@ -71,26 +84,75 @@ export function App({ cfg, wagmiConfig }: { cfg: AppConfig; wagmiConfig: WagmiCo
     window.scrollTo(0, 0);
   }, [current]);
 
+  /** Opens a saved run read-only (statuses rebuilt from the chain). Never sends anything. */
+  const openSavedRun = useCallback((wantDone: boolean): Screen | null => {
+    const run = loadSavedRun();
+    if (!run) return null;
+    setSteps(run.steps.map((s) => ({ ...s })));
+    setRunMessage(run.message);
+    setRestoredRun(true);
+    return wantDone && run.finished ? "done" : "execute";
+  }, []);
+
+  // Browser back/forward between screens.
+  useEffect(() => {
+    const onPop = () => {
+      const target = screenFromPath(window.location.pathname);
+      if (runActive.current) {
+        // A run is waiting on the wallet: stay on the progress screen.
+        window.history.pushState(null, "", PATHS.execute);
+        return;
+      }
+      fromPop.current = true;
+      let next: Screen = target;
+      if (target === "vault" && !rows.length) next = "scan";
+      if (target === "preview") {
+        if (selected.length) setPreview(null);
+        else next = rows.length ? "vault" : "scan";
+      }
+      // Coming back to the progress screen only ever shows it; it never starts a run again.
+      if (target === "execute" || target === "done") next = openSavedRun(target === "done") ?? "scan";
+      setScreen(next);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [rows.length, selected.length, openSavedRun]);
+
   // Resume the screen from the URL once a wallet is connected. Never sends anything by itself.
   useEffect(() => {
     if (!pending || !isConnected || !address) return;
     const target = pending;
     setPending(null);
+    fromPop.current = true; // replace, don't push: the URL is where the user already is
     if (target === "execute" || target === "done") {
-      const run = loadSavedRun();
-      if (run) {
-        setSteps(run.steps.map((s) => ({ ...s })));
-        setRunMessage(run.message);
-        setRestoredRun(true);
-        setScreen(target === "done" && run.finished ? "done" : "execute");
-        return;
-      }
-      setScreen("scan");
+      setScreen(openSavedRun(target === "done") ?? "scan");
       return;
     }
     if (target === "vault" || target === "preview") setResume({ to: target, picked: saved.current?.picked ?? null });
     setScreen("scan");
-  }, [pending, isConnected, address]);
+  }, [pending, isConnected, address, openSavedRun]);
+
+  // Another account in the wallet: everything shown belonged to the old one, so start again.
+  const lastAddress = useRef(address);
+  useEffect(() => {
+    const prev = lastAddress.current;
+    lastAddress.current = address;
+    if (!prev || !address || prev === address) return;
+    runActive.current = false;
+    clearRunState();
+    savePicked(threshold, []);
+    saved.current = null;
+    setRows([]);
+    setSelected([]);
+    setPreview(null);
+    setSteps([]);
+    setRunMessage(null);
+    setRestoredRun(false);
+    setResume(null);
+    setVaultPicked(null);
+    setAutoScan(false);
+    setScreen((s) => (s === "lobby" ? "lobby" : "scan"));
+  }, [address, threshold]);
 
   // "Scan my wallet" before connecting: open the picker, then go straight to the scan.
   useEffect(() => {
@@ -105,15 +167,26 @@ export function App({ cfg, wagmiConfig }: { cfg: AppConfig; wagmiConfig: WagmiCo
   }, [pickerOpen, isConnected]);
 
   const wrongChain = isConnected && chainId !== base.id && current !== "lobby";
+  /** After a run (or to pick up what's left): scan again straight away so converted tokens drop out. */
   const startOver = () => {
+    runActive.current = false;
     clearRunState();
     setRestoredRun(false);
     setResume(null);
+    setRows([]);
+    setSelected([]);
+    setPreview(null);
+    setVaultPicked(null);
+    setAutoScan(true);
     setScreen("scan");
+  };
+  const goHome = () => {
+    if (runActive.current) return;
+    setScreen("lobby");
   };
 
   return (
-    <Shell quoteOnly={cfg.quoteOnly} actions={<WalletButton onConnect={() => setPickerOpen(true)} />}>
+    <Shell quoteOnly={cfg.quoteOnly} onHome={goHome} actions={<WalletButton onConnect={() => setPickerOpen(true)} />}>
       <ConnectModal open={pickerOpen} onClose={closePicker} />
       {current === "lobby" && reconnecting && pending && (
         <section className="panel">
@@ -136,13 +209,15 @@ export function App({ cfg, wagmiConfig }: { cfg: AppConfig; wagmiConfig: WagmiCo
           {wrongChain && <OtherNetworkNote />}
           {current === "scan" && address && (
             <Scan
+              key={address}
               cfg={cfg}
               address={address}
               threshold={threshold}
               setThreshold={setThreshold}
-              autoRun={resume !== null}
+              autoRun={resume !== null || autoScan}
               onScanned={(r) => {
                 setRows(r);
+                setAutoScan(false);
                 if (resume) {
                   const pickedSet = resume.picked ? new Set(resume.picked) : null;
                   const sel = r.filter((x) => x.tier !== "blocked" && (x.status === "safe" || x.status === "not-worth-it") && (pickedSet ? pickedSet.has(x.address) : x.checked));
@@ -190,6 +265,7 @@ export function App({ cfg, wagmiConfig }: { cfg: AppConfig; wagmiConfig: WagmiCo
                 setSteps([]);
                 setRunMessage(null);
                 setRestoredRun(false);
+                runActive.current = true;
                 setScreen("execute");
               }}
             />
@@ -205,12 +281,25 @@ export function App({ cfg, wagmiConfig }: { cfg: AppConfig; wagmiConfig: WagmiCo
               setSteps={setSteps}
               message={runMessage}
               onFinished={(ok, message) => {
+                runActive.current = false;
                 setRunMessage(message ?? null);
                 if (ok) setScreen("done");
               }}
               onRescan={startOver}
+              onBackToPreview={() => {
+                setPreview(null);
+                setScreen("preview");
+              }}
               onDone={() => setScreen("done")}
             />
+          )}
+          {current === "execute" && address && !preview && !restoredRun && (
+            <section className="panel">
+              <p>Nothing is running in this tab.</p>
+              <button className="btn" onClick={startOver}>
+                Scan my wallet
+              </button>
+            </section>
           )}
           {current === "done" && address && <Done address={address} steps={steps} onAgain={startOver} />}
         </div>

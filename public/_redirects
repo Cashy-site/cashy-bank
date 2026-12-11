@@ -1,6 +1,7 @@
 # Single-page app: each screen has its own URL, so a refresh or a deep link loads the app.
 # Rewrites to "/" (not /index.html, which Pages answers with a 308 to "/").
 # Listed one by one so /security, /api and the static files are never rewritten.
+# Any other path gets 404.html with a 404 status (Pages serves it when it exists).
 /scan      /  200
 /vault     /  200
 /preview   /  200

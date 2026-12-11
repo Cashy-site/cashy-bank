@@ -77,10 +77,13 @@ export interface QuoteOk {
   gasUsd: number;
   gas: string;
   routeSummary: Record<string, unknown>;
+  /** When the page received it (ms). Nothing is built from a quote older than QUOTE_MAX_AGE_MS. */
+  fetchedAt?: number;
 }
 export interface QuoteFail {
   ok: false;
-  reason: string;
+  /** no-route: KyberSwap has none. busy: rate limit or error, worth retrying. */
+  reason: "no-route" | "busy" | "unknown router";
 }
 export type QuoteResult = QuoteOk | QuoteFail;
 

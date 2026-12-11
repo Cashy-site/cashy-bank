@@ -6,9 +6,10 @@
 // The sender goes to KyberSwap and Alchemy in the POST body only and is never logged.
 import { decodeFunctionResult, encodeFunctionData } from "viem";
 import { api, enabledChain, HttpError, isAddress, pool, readJson, upstream, type Env } from "../_lib/proxy";
+import { kyberFetch } from "../_lib/kyber";
 import { SELL_PROBE_ABI, SELL_PROBE_RUNTIME } from "../_lib/sellProbe";
 import { ALCHEMY_NETWORK, KYBER_CHAIN_SLUG, KYBER_ROUTERS, USDC, type ChainKey } from "../../src/config/tokens";
-import { MAX_SELL_TESTS, SELL_TEST_SLIPPAGE_BPS } from "../../src/config/rules";
+import { SELL_TESTS_PER_CALL, SELL_TEST_SLIPPAGE_BPS } from "../../src/config/rules";
 
 type Item = { token?: unknown; amountIn?: unknown; routeSummary?: Record<string, unknown> };
 export type SellTestOut =
@@ -17,7 +18,7 @@ export type SellTestOut =
 
 async function build(env: Env, chain: ChainKey, rs: Record<string, unknown>, sender: string) {
   const clientId = env.KYBER_CLIENT_ID || "cashy-based-bank";
-  const res = await upstream(`https://aggregator-api.kyberswap.com/${KYBER_CHAIN_SLUG[chain]}/api/v1/route/build`, {
+  const res = await kyberFetch(`https://aggregator-api.kyberswap.com/${KYBER_CHAIN_SLUG[chain]}/api/v1/route/build`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-client-id": clientId },
     body: JSON.stringify({
@@ -59,7 +60,7 @@ export const onRequest = api("selltest", ["POST"], async ({ request, env }) => {
   const chain = enabledChain(env, body.chainId);
   if (!isAddress(body.sender)) throw new HttpError(400, "invalid sender");
   const sender = body.sender;
-  if (!Array.isArray(body.items) || body.items.length > MAX_SELL_TESTS) throw new HttpError(400, "invalid items");
+  if (!Array.isArray(body.items) || body.items.length > SELL_TESTS_PER_CALL) throw new HttpError(400, "invalid items");
   const usdc = USDC[chain];
 
   const items = (body.items as Item[]).map((it) => {
@@ -76,7 +77,7 @@ export const onRequest = api("selltest", ["POST"], async ({ request, env }) => {
   });
   if (items.some((i) => i === null)) throw new HttpError(400, "invalid items");
 
-  const results = await pool(items as NonNullable<(typeof items)[number]>[], 4, async (it): Promise<SellTestOut> => {
+  const results = await pool(items as NonNullable<(typeof items)[number]>[], 3, async (it): Promise<SellTestOut> => {
     try {
       const b = await build(env, chain, it.rs, sender);
       if (!b) return { ok: false, reason: "error" };

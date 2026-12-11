@@ -725,7 +725,11 @@ h1 {
 }
 .foot-links {
   display: flex;
-  gap: 20px;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+.foot-links a {
+  white-space: nowrap;
 }
 
 /* ---------- wallet picker ---------- */
@@ -863,6 +867,13 @@ table.vault {
 .sym {
   display: block;
   font-weight: 700;
+  white-space: nowrap;
+}
+.bal-inline {
+  display: none;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--muted);
 }
 .name {
   display: block;
@@ -1135,10 +1146,16 @@ table.vault {
     margin: 20px -16px -20px;
     padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
   }
-  /* On phones the gas column folds away; net value still shows it. */
+  /* On phones the gas and balance columns fold away: net value includes gas, and the balance
+     shows under the token name. */
+  .vault th:nth-child(3),
+  .vault td:nth-child(3),
   .vault th:nth-child(5),
   .vault td:nth-child(5) {
     display: none;
+  }
+  .bal-inline {
+    display: block;
   }
 }
 @media (max-width: 420px) {
@@ -1234,4 +1251,7 @@ table.vault {
     border: 0;
     padding: 4px 0;
   }
+}
+.tier-icon {
+  margin-right: 0.3em;
 }

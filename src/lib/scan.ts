@@ -3,7 +3,8 @@
 // status (safe / not worth it / above the threshold). Pure apart from the ApiPort, so it is tested
 // end to end with mocks.
 import { ALLOWLIST, CASHY, CHAIN_IDS, NATIVE, PARTNER_TOKENS, USDC, USDC_DECIMALS, type ChainKey } from "../config/tokens";
-import { MAX_SELL_TESTS, MIN_QUOTE_TO_NOMINAL } from "../config/rules";
+import { MAX_SELL_TESTS, MIN_QUOTE_TO_NOMINAL, SELL_TESTS_PER_CALL } from "../config/rules";
+import { quoteAll, type QuoteDeps } from "./quotes";
 import { approveGasUsd, convertibleEth, gasNotWorthIt, isDust, toNumber, usdPerGas } from "./math";
 import { BAIT_REASON, LINK_REASON, sanitizeLabel, sanitizeSymbol } from "./sanitize";
 import { decideTier, preBlockReasons, readSources, sellOutcome } from "./security";
@@ -94,7 +95,9 @@ export function classifyToken({ chain, token, security, quote, sell, thresholdUs
     gasUsd = approveGasUsd(perGasFallback);
   } else {
     if (amountIn <= 0n) return blocked(["All of it is kept for gas"], 0, "no-route");
-    if (!quote || !quote.ok) return blocked(["No route"], nominalUsd, "no-route");
+    if (!quote || !quote.ok) {
+      return blocked([quote && !quote.ok && quote.reason === "busy" ? "Couldn't get a quote right now. Scan again in a moment" : "No route"], nominalUsd, "no-route");
+    }
     usdcQuote = quote;
     valueUsd = toNumber(BigInt(quote.amountOut), USDC_DECIMALS);
     const perGas = usdPerGas(quote.gasUsd, quote.gas) || perGasFallback;
@@ -120,7 +123,7 @@ export function classifyToken({ chain, token, security, quote, sell, thresholdUs
 
   // 6. Gas versus value.
   if (gasNotWorthIt(valueUsd, gasUsd)) {
-    return { ...tiered, status: "not-worth-it", reasons: [`Gas is ${Math.round((gasUsd / valueUsd) * 100)}% of the value`] };
+    return { ...tiered, status: "not-worth-it", reasons: [gasUsd >= valueUsd ? "Gas costs more than it's worth" : `Gas is ${Math.round((gasUsd / valueUsd) * 100)}% of the value`] };
   }
   // Only verified tokens are ticked by default. Unverified ones wait for the user to tick them.
   return { ...tiered, status: "safe", checked: decision.tier === "verified" };
@@ -129,7 +132,13 @@ export function classifyToken({ chain, token, security, quote, sell, thresholdUs
 const ORDER: Record<VaultRow["tier"], number> = { verified: 0, unverified: 1, blocked: 2 };
 const STATUS_ORDER: Record<VaultRow["status"], number> = { safe: 0, "not-worth-it": 1, "no-route": 2, blocked: 3, "above-limit": 4 };
 
-export async function scanChain(api: ApiPort, chain: ChainKey, address: string, thresholdUsd: number): Promise<VaultRow[]> {
+export async function scanChain(
+  api: ApiPort,
+  chain: ChainKey,
+  address: string,
+  thresholdUsd: number,
+  deps: QuoteDeps = {},
+): Promise<VaultRow[]> {
   const chainId = CHAIN_IDS[chain];
   const bal = await api.balances(chainId, address);
 
@@ -161,18 +170,13 @@ export async function scanChain(api: ApiPort, chain: ChainKey, address: string, 
       (t.isNative ? (t.amountIn ?? 0n) > 0n : preBlockReasons(readSources(chain, t.address, sec(t)), nameReasons(t)).length === 0),
   );
   const quotes = new Map<string, QuoteResult>();
-  for (let i = 0; i < needsQuote.length; i += 25) {
-    const chunk = needsQuote.slice(i, i + 25);
-    try {
-      const res = await api.quote(
-        chainId,
-        chunk.map((t) => ({ tokenIn: t.address, tokenOut: USDC[chain], amountIn: (t.amountIn ?? BigInt(t.balance)).toString() })),
-      );
-      chunk.forEach((t, j) => quotes.set(t.address.toLowerCase(), res[j] ?? { ok: false, reason: "no route" }));
-    } catch {
-      chunk.forEach((t) => quotes.set(t.address.toLowerCase(), { ok: false, reason: "no route" }));
-    }
-  }
+  const quoted = await quoteAll(
+    api,
+    chainId,
+    needsQuote.map((t) => ({ tokenIn: t.address, tokenOut: USDC[chain], amountIn: (t.amountIn ?? BigInt(t.balance)).toString() })),
+    deps,
+  );
+  needsQuote.forEach((t, i) => quotes.set(t.address.toLowerCase(), quoted[i]));
   const anyOk = [...quotes.values()].find((q): q is QuoteOk => q.ok);
   const perGasFallback = anyOk ? usdPerGas(anyOk.gasUsd, anyOk.gas) : 0;
 
@@ -190,11 +194,27 @@ export async function scanChain(api: ApiPort, chain: ChainKey, address: string, 
       amountIn: (t.amountIn ?? BigInt(t.balance)).toString(),
       routeSummary: q.routeSummary,
     }));
-    try {
-      const res = await api.sellTest(chainId, address, items);
-      toTest.forEach(({ t }, i) => res[i] && sells.set(t.address.toLowerCase(), res[i]));
-    } catch {
-      // not run: unlisted tokens can't pass without it (Feel.cash launches excepted)
+    const runTests = async (batch: SellTestItem[]) => {
+      for (let i = 0; i < batch.length; i += SELL_TESTS_PER_CALL) {
+        const chunk = batch.slice(i, i + SELL_TESTS_PER_CALL);
+        try {
+          const res = await api.sellTest(chainId, address, chunk);
+          chunk.forEach((it, j) => res[j] && sells.set(it.token, res[j]));
+        } catch {
+          // not run: unlisted tokens can't pass without it (Feel.cash launches excepted)
+        }
+      }
+    };
+    await runTests(items);
+    // "error" means the test couldn't run (usually KyberSwap rate-limiting), not that it failed:
+    // one more try after a pause. A test that still can't run keeps the token blocked.
+    const again = items.filter((it) => {
+      const r = sells.get(it.token);
+      return !r || (!r.ok && r.reason === "error");
+    });
+    if (again.length) {
+      await (deps.wait ?? ((ms: number) => new Promise((r) => setTimeout(r, ms))))(deps.retryDelayMs ?? 2500);
+      await runTests(again);
     }
   }
 

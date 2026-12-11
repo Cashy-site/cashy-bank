@@ -30,16 +30,25 @@ export function Scan({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const autoStarted = useRef(false);
+  // A scan that finishes after this screen closed (or the account changed) is thrown away.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   async function run() {
     setBusy(true);
     setError(null);
     try {
-      onScanned(await scanChain(httpApi, "base", address, threshold));
+      const rows = await scanChain(httpApi, "base", address, threshold);
+      if (mounted.current) onScanned(rows);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "The scan failed. Try again.");
+      if (mounted.current) setError(e instanceof Error ? e.message : "The scan failed. Try again.");
     } finally {
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   }
 

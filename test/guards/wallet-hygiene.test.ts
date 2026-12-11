@@ -58,6 +58,7 @@ describe("site copy", () => {
     ...files("src", /\.ts$/).filter((f) => !f.endsWith("sanitize.ts")),
     "index.html",
     "security.html",
+    "404.html",
     ...files("public", /\.(txt|html|js|json)$/),
   ];
   it('has no "claim", "airdrop", "reward" or "free"', () => {
@@ -72,6 +73,16 @@ describe("site copy", () => {
       expect(h).toMatch(/property="og:title" content="[^"]*Based Bank by Cashy/);
       expect(h).toMatch(/property="og:site_name" content="Based Bank by Cashy"/);
     }
+  });
+});
+
+describe("404 page", () => {
+  it("has no wallet code and links back to the lobby", () => {
+    const h = read("404.html");
+    expect(h).toContain('src="/src/security.ts"');
+    expect(h).not.toMatch(/main\.tsx|wagmi|ethereum/i);
+    expect(h).toContain('href="/"');
+    expect(h).toMatch(/<title>[^<]*Based Bank by Cashy[^<]*<\/title>/);
   });
 });
 

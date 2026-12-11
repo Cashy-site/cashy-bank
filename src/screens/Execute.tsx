@@ -78,6 +78,7 @@ export function Execute({
   message,
   onFinished,
   onRescan,
+  onBackToPreview,
   onDone,
 }: {
   cfg: AppConfig;
@@ -91,6 +92,7 @@ export function Execute({
   message: string | null;
   onFinished: (ok: boolean, message?: string) => void;
   onRescan: () => void;
+  onBackToPreview: () => void;
   onDone: () => void;
 }) {
   const started = useRef(false);
@@ -189,11 +191,19 @@ export function Execute({
         </div>
       )}
       {done && !restored && (
-        <div className="panel blocked">
+        <div className="panel blocked" role="alert">
           <p>{message}</p>
-          <button className="btn" onClick={onRescan}>
-            Scan again
-          </button>
+          <div className="bar-actions">
+            {/* Nothing went through: the same selection can be quoted again. Otherwise rescan for fresh balances. */}
+            {!steps.some((s) => s.status === "done") && (
+              <button className="btn" onClick={onBackToPreview}>
+                Back to the preview
+              </button>
+            )}
+            <button className={steps.some((s) => s.status === "done") ? "btn" : "btn ghost"} onClick={onRescan}>
+              Scan again
+            </button>
+          </div>
         </div>
       )}
     </section>

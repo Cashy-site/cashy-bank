@@ -72,3 +72,13 @@ describe("GoPlus key sign-in", () => {
     expect(b.data[A]).toBeDefined();
   });
 });
+
+describe("Kyber failure classes", async () => {
+  const { classifyRouteFailure } = await import("../../functions/_lib/kyber");
+  it("429 and 5xx are busy; 400 with 4008 is a real no route", () => {
+    expect(classifyRouteFailure(429, undefined)).toBe("busy");
+    expect(classifyRouteFailure(502, undefined)).toBe("busy");
+    expect(classifyRouteFailure(400, 4008)).toBe("no-route");
+    expect(classifyRouteFailure(400, 4011)).toBe("no-route");
+  });
+});

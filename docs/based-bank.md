@@ -103,10 +103,14 @@ Other states:
 - **Slippage:** 0.5 / 1 / 2 / 3%, default 1%. The server refuses anything above 3%. On the USDC path the minimum applies slippage to both hops.
 - **Approvals:** always the exact swap amount, to the router named in the build answer, and skipped when the allowance already covers it. The USDC approval for the final buy is exactly the USDC that arrived, read from the wallet balance before and after. Native ETH needs no approval.
 - **Safety checks on every built transaction:** the router must be on the allowlist, `amountIn` must equal what we asked for, and the ETH value must be zero (or exactly the amount, for native ETH). Otherwise nothing is sent.
-- **Fresh quotes:** each swap is quoted again and built just before signing. On the USDC path, impact is checked again with the USDC that actually arrived. If it is now above 5%, the buy stops and the user keeps the USDC.
+- **Fresh quotes:** nothing is ever built from a quote older than 15 s (`QUOTE_MAX_AGE_MS`). Opening Preview quotes every token again (to USDC and to CASHY), never reusing the scan's routes. The Preview screen refreshes every 15 s while the tab is visible ("Quote updates in Xs"). If a refresh pays less than the quote the user accepted minus their slippage, it shows "Price moved, review the new quote" with the old and new numbers, and Sign stays off until they click "Use the new quote". Pressing Sign quotes each swap again and builds it straight away (`freshBuild` in `src/lib/quotes.ts`). If KyberSwap refuses to build (route expired), the step shows "Quote expired, refreshing…", quotes once more and rebuilds once; a second refusal stops with nothing sent. On the USDC path, impact is checked again with the USDC that actually arrived. If it is now above 5%, the buy stops and the user keeps the USDC.
+- **Three different errors:** "Quote expired, refreshing…" (retried once automatically), "No route for X right now" (KyberSwap answered 4008 / no route), "Price moved, review the new quote". A KyberSwap rate limit is never shown as "no route".
+- **A rejected signature** (or a rejected network switch) shows "You rejected the request in your wallet. Nothing was sent." with "Back to the preview" (only when nothing went through) and "Scan again".
 - **Batching:** if the wallet reports EIP-5792 atomic support (Coinbase Smart Wallet / Base Account and others), the approve + swap pairs go in one prompt. The USDC path takes two prompts, because the buy amount is only known after the first batch. Otherwise steps run one by one.
 - **Resumable:** every step is its own transaction. If the tab closes, nothing is lost. The lobby shows the last run's steps and tx links, and scanning again finds whatever is left, including USDC from finished swaps.
 - **Refresh keeps your place.** Each screen has its own URL (`/scan`, `/vault`, `/preview`, `/execute`, `/done`; `public/_redirects` serves the app for them). The threshold and ticked tokens live in `sessionStorage` (this tab only, wrapped in try/catch, never a wallet address). After a refresh on `/vault` or `/preview` the app waits for the wallet to reconnect, scans again (read-only) and returns with the same ticks. On `/execute` it rebuilds progress from Base, never from memory: receipts for the tx hashes it kept, the allowance for approvals, the balance drop for swaps. It never resends anything; the user scans again to pick up the rest.
+- **Browser back/forward** walks through the screens (each step forward pushes a history entry). Going back to `/execute` only ever shows the saved run read-only; it can't start a run. While a run waits on the wallet, Back keeps the progress screen. Switching account in the wallet clears the scan, picks and saved run and starts a fresh scan for the new address. After a run, "Scan again" scans straight away so converted tokens drop out.
+- **404:** any path that isn't a screen, `/security` or a file gets `404.html` (status 404) with a link back to the lobby. The logo always goes to the lobby; the "Based City" link is the way to the city.
 - **ETH:** converts the balance minus $0.30 kept back for gas.
 - **Done:** shows the CASHY balance. At 100,000 or more: "You qualify for Payday (2.14% of every trade, paid in NVDAc)", with the share and asset read from the Feel API. Below that, it shows how many more CASHY are needed.
 
@@ -166,7 +170,7 @@ Set `BASED_BANK_LIVE = "false"` in `[env.production.vars]` of `wrangler.toml`, m
 
 ## Rate limit and CORS
 
-- 30 requests per minute per IP, counted in memory per Worker isolate. That is a best-effort limit, so also add a Cloudflare WAF rate-limiting rule on `bank.cashy.world/api/*` (30 per minute per IP) for a hard limit. IPs are never logged.
+- 60 requests per minute per IP (the Preview screen refreshes every 15 s), counted in memory per Worker isolate. That is a best-effort limit, so also add a Cloudflare WAF rate-limiting rule on `bank.cashy.world/api/*` (60 per minute per IP) for a hard limit. IPs are never logged.
 - Browsers may call `/api/*` only from the page's own origin, `https://cashy.world` or `https://bank.cashy.world`. Any other `Origin` gets a 403.
 - `quote` and `build` accept only CASHY or the chain's USDC as `tokenOut`, so the proxy cannot be used as a general swap API.
 
@@ -175,7 +179,8 @@ Set `BASED_BANK_LIVE = "false"` in `[env.production.vars]` of `wrangler.toml`, m
 | Situation | What happens |
 |---|---|
 | **Tiny CASHY pool** | Price impact is checked in the preview and again before the final buy. Above 5% the buy is blocked, and the user can take USDC or split into rounds |
-| **KyberSwap down / route gone** | Scan shows "no route". Preview shows an error. Mid-run, the step fails, nothing more is sent, and the user keeps what they have (tokens or USDC) |
+| **KyberSwap rate limit (429)** | Kyber limits by IP, and Cloudflare's egress IPs are shared: measured 11 Dec 2026, a bucket of roughly 15-20 calls that refills within seconds. The proxy retries a 429 twice (0.9 s, 1.8 s), the page retries "busy" quotes once more, and sell tests that couldn't run get one more try. What's still busy shows "Couldn't get a quote right now", never "no route". A registered KyberSwap client ID with a higher limit would remove most of this |
+| **KyberSwap route gone** | Scan shows "No route". Preview names the token ("No route for X right now"). Mid-run, the step fails, nothing more is sent, and the user keeps what they have (tokens or USDC) |
 | **Route changed between quote and build** | `build` returns "The route changed. Refresh the quote and try again." |
 | **No GoPlus key** | GoPlus answers only the first token per batch and rate-limits Cloudflare. Every token it didn't check counts as "down", so unknown tokens are red |
 | **GoPlus or Honeypot.is down** | Every unknown token is blocked ("Security check unavailable right now"). Allowlisted, partner and Feel.cash-launch tokens still work (a Feel launch is still blocked if its sell test fails) |

@@ -66,11 +66,12 @@ export function int(v: string | undefined, fallback: number): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
-// ---- Rate limit: 30 requests per minute per IP ----
+// ---- Rate limit: 60 requests per minute per IP ----
 // Kept in memory per Worker isolate, so it is a best-effort guard. Pair it with a Cloudflare
 // rate-limiting rule on /api/* for a hard limit (see docs/based-bank.md). IPs are never logged.
 const WINDOW_MS = 60_000;
-export const RATE_LIMIT = 30;
+// 60, not 30: the Preview screen refreshes its quote every 15 s, and a run quotes + builds per token.
+export const RATE_LIMIT = 60;
 const hits = new Map<string, { start: number; count: number }>();
 
 export function rateLimited(ip: string, now = Date.now()): boolean {

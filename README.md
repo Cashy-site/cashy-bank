@@ -58,7 +58,7 @@ One-time setup (Cloudflare dashboard):
 2. Add the secrets `ALCHEMY_API_KEY` and `WALLETCONNECT_PROJECT_ID` with `wrangler pages secret put NAME --project-name cashy-bank`, once plain and once with `--env preview`.
 3. Plain variables are in `wrangler.toml` (`[env.preview.vars]` and `[env.production.vars]`), not the dashboard. Both start with `BASED_BANK_LIVE=true` and `QUOTE_ONLY=true`. For the first real $1 run, flip `QUOTE_ONLY` in the preview block only.
 4. Add the repo secret `CLOUDFLARE_API_TOKEN` (Pages edit).
-5. Add a WAF rate-limiting rule: `bank.cashy.world/api/*`, 30 requests per minute per IP.
+5. Add a WAF rate-limiting rule: `bank.cashy.world/api/*`, 60 requests per minute per IP.
 
 Preview for testing before launch (uses `[env.preview.vars]` from `wrangler.toml`):
 

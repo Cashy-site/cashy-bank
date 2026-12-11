@@ -7,6 +7,7 @@ import { REFERENCE_BUY_USDC } from "../config/rules";
 import { impactLevel, priceImpact } from "./math";
 import { isUsdcRow, type Preview } from "./plan";
 import type { ApiPort, BuiltTx, Hex, QuoteOk, VaultRow } from "./types";
+import { freshBuild, quoteAll, quoteFailure, type QuoteDeps } from "./quotes";
 
 export interface Call {
   to: Hex;
@@ -42,6 +43,8 @@ export interface RunOptions {
   warnImpactBps: number;
   maxImpactBps: number;
   onUpdate: (steps: Step[]) => void;
+  /** Test hooks for time and waiting. */
+  quoteDeps?: QuoteDeps;
 }
 
 export interface RunResult {
@@ -90,17 +93,26 @@ interface Prepared {
 async function prepareSwap(
   api: ApiPort,
   wallet: WalletPort,
-  row: Pick<VaultRow, "address" | "isNative">,
+  row: Pick<VaultRow, "address" | "isNative" | "symbol">,
   amountIn: bigint,
   tokenOut: string,
   slippageBps: number,
   approveId: string,
   swapId: string,
   skip: (id: string) => void,
+  note: (id: string, note: string) => void,
+  deps: QuoteDeps = {},
 ): Promise<Prepared & { quote: QuoteOk }> {
-  const [q] = await api.quote(CHAIN_IDS.base, [{ tokenIn: row.address, tokenOut, amountIn: amountIn.toString() }]);
-  if (!q?.ok) throw new Error("A route disappeared. Nothing was sent for that token.");
-  const built = await api.build(CHAIN_IDS.base, q.routeSummary, wallet.account, slippageBps);
+  // Always a fresh quote, built straight away (never the scan's or the preview's route).
+  const { quote: q, built } = await freshBuild(
+    api,
+    CHAIN_IDS.base,
+    { tokenIn: row.address, tokenOut, amountIn: amountIn.toString() },
+    row.symbol,
+    wallet.account,
+    slippageBps,
+    { ...deps, onRetry: (m) => note(swapId, m) },
+  );
   const swap = checkBuilt(built, row, amountIn);
   const out: Prepared = { stepIds: [], calls: [] };
   if (!row.isNative) {
@@ -129,6 +141,7 @@ export async function runPreview(api: ApiPort, wallet: WalletPort, preview: Prev
     opts.onUpdate(steps.map((x) => ({ ...x })));
   };
   const skip = (id: string) => update(id, { status: "skipped", note: "allowance already enough" });
+  const note = (id: string, text: string) => update(id, { note: text });
   const batch = await wallet.supportsBatch();
 
   const send = async (p: Prepared): Promise<boolean> => {
@@ -154,7 +167,7 @@ export async function runPreview(api: ApiPort, wallet: WalletPort, preview: Prev
     if (preview.path === "direct") {
       const all: Prepared = { stepIds: [], calls: [] };
       for (const r of preview.rows) {
-        const p = await prepareSwap(api, wallet, r, r.amountIn, CASHY, opts.slippageBps, `approve-${r.address}`, `swap-${r.address}`, skip);
+        const p = await prepareSwap(api, wallet, r, r.amountIn, CASHY, opts.slippageBps, `approve-${r.address}`, `swap-${r.address}`, skip, note, opts.quoteDeps);
         if (batch) {
           all.stepIds.push(...p.stepIds);
           all.calls.push(...p.calls);
@@ -172,7 +185,7 @@ export async function runPreview(api: ApiPort, wallet: WalletPort, preview: Prev
     const usdcHeld = preview.rows.filter(isUsdcRow).reduce((s, r) => s + r.amountIn, 0n);
     const phase1: Prepared = { stepIds: [], calls: [] };
     for (const r of preview.rows.filter((x) => !isUsdcRow(x))) {
-      const p = await prepareSwap(api, wallet, r, r.amountIn, usdc, opts.slippageBps, `approve-${r.address}`, `swap-${r.address}`, skip);
+      const p = await prepareSwap(api, wallet, r, r.amountIn, usdc, opts.slippageBps, `approve-${r.address}`, `swap-${r.address}`, skip, note, opts.quoteDeps);
       if (batch) {
         phase1.stepIds.push(...p.stepIds);
         phase1.calls.push(...p.calls);
@@ -189,18 +202,31 @@ export async function runPreview(api: ApiPort, wallet: WalletPort, preview: Prev
     if (buyAmount <= 0n) return fail("No USDC arrived to buy CASHY with.");
 
     // Re-check impact with what actually arrived, before the buy is signed.
-    const [ref, q] = await api.quote(CHAIN_IDS.base, [
-      { tokenIn: usdc, tokenOut: CASHY, amountIn: REFERENCE_BUY_USDC.toString() },
-      { tokenIn: usdc, tokenOut: CASHY, amountIn: buyAmount.toString() },
-    ]);
-    if (!ref?.ok || !q?.ok) return fail("CASHY has no route right now. Your USDC is in your wallet.");
+    const [ref, q] = await quoteAll(
+      api,
+      CHAIN_IDS.base,
+      [
+        { tokenIn: usdc, tokenOut: CASHY, amountIn: REFERENCE_BUY_USDC.toString() },
+        { tokenIn: usdc, tokenOut: CASHY, amountIn: buyAmount.toString() },
+      ],
+      opts.quoteDeps,
+    );
+    if (!ref?.ok || !q?.ok) return fail(`${quoteFailure(!ref?.ok ? ref : q, "CASHY").message}. Your USDC is in your wallet.`);
     const impact = priceImpact(BigInt(q.amountOut), buyAmount, BigInt(ref.amountOut), REFERENCE_BUY_USDC);
     if (impactLevel(impact, opts.warnImpactBps, opts.maxImpactBps) === "blocked") {
       update("approve-usdc", { status: "skipped" });
       update("buy", { status: "skipped", note: "price impact too high" });
       return fail(`Price impact is now ${(impact * 100).toFixed(1)}%, so the buy stopped. Your USDC is in your wallet.`);
     }
-    const built = await api.build(CHAIN_IDS.base, q.routeSummary, wallet.account, opts.slippageBps);
+    const { built } = await freshBuild(
+      api,
+      CHAIN_IDS.base,
+      { tokenIn: usdc, tokenOut: CASHY, amountIn: buyAmount.toString() },
+      "CASHY",
+      wallet.account,
+      opts.slippageBps,
+      { ...opts.quoteDeps, quote: q, onRetry: (m) => note("buy", m) },
+    );
     const buy = checkBuilt(built, { isNative: false }, buyAmount);
     const phase2: Prepared = { stepIds: [], calls: [] };
     if ((await wallet.allowance(usdc, buy.to)) >= buyAmount) {
@@ -215,7 +241,29 @@ export async function runPreview(api: ApiPort, wallet: WalletPort, preview: Prev
     return { ok: true, steps };
   } catch (e) {
     const active = steps.find((s) => s.status === "active");
-    if (active) update(active.id, { status: "failed" });
-    return fail(e instanceof Error ? e.message : "Something went wrong. Nothing more was sent.");
+    if (active) update(active.id, { status: "failed", note: isRejection(e) ? "rejected in your wallet" : undefined });
+    return fail(runErrorMessage(e, steps));
   }
+}
+
+/** The user said no in the wallet (EIP-1193 code 4001, or viem's UserRejectedRequestError). */
+export function isRejection(e: unknown): boolean {
+  for (let x: unknown = e, i = 0; x && i < 5; x = (x as { cause?: unknown }).cause, i++) {
+    const o = x as { code?: unknown; name?: unknown; message?: unknown };
+    if (o.code === 4001 || o.name === "UserRejectedRequestError") return true;
+    if (typeof o.message === "string" && /user (rejected|denied|cancel)/i.test(o.message)) return true;
+  }
+  return false;
+}
+
+/** One plain sentence for the progress screen (wallet errors are long and technical). */
+export function runErrorMessage(e: unknown, steps: Step[]): string {
+  const anyDone = steps.some((s) => s.status === "done");
+  if (isRejection(e)) {
+    return anyDone
+      ? "You rejected the request in your wallet. Nothing more was sent; what already went through stays done."
+      : "You rejected the request in your wallet. Nothing was sent.";
+  }
+  const first = e instanceof Error ? e.message.split("\n")[0].trim() : "";
+  return first || "Something went wrong. Nothing more was sent.";
 }
