@@ -1,6 +1,7 @@
 {
   "name": "cashy-bank",
   "private": true,
+  "license": "MIT",
   "version": "0.1.0",
   "description": "Based Bank: turn Base dust into CASHY. Non-custodial, runs at bank.cashy.world.",
   "type": "module",

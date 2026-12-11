@@ -15,6 +15,31 @@ Runs at **https://bank.cashy.world** on Cloudflare Pages, like the other Cashy a
 - No secrets in the page or in git. No wallet addresses logged or stored server-side.
 - No return promises in the copy. The Feel trade fee and price impact are shown before every signature.
 
+## What it does, and what it doesn't
+
+**It does:**
+- Read the token balances of the wallet you connect, on Base only.
+- Drop unsafe tokens (honeypots or tokens that can't be sold, high buy or sell tax, blacklists, pausable transfers, owner balance control, hidden owners, upgradeable proxies that aren't known tokens, suspicious pricing). If the safety check can't answer, the token is blocked before you can select them.
+- Get a KyberSwap quote for the rest and show the CASHY you'd receive, the fee, the price impact and the gas, before anything is signed.
+- Ask your wallet for one exact-amount `approve` per token, then the swap. You sign each step in your own wallet.
+
+**It doesn't:**
+- Hold, move or touch your funds. There is no backend wallet, no custom contract and no Cashy key that can spend anything.
+- Ask for unlimited approvals, `permit`/`Permit2`, `setApprovalForAll` or off-chain signatures (`eth_sign`, `personal_sign`, typed data). A test (`test/guards/wallet-hygiene.test.ts`) fails the build if any of these appear.
+- Ask for anything when the page loads. On connect it requests only your address (`eth_requestAccounts`). It asks to switch to Base only right before a transaction.
+- Log or store wallet addresses. The `/api` proxy logs only status codes and timings.
+- Work on Ethereum mainnet or any chain other than Base yet.
+
+## Contracts on Base
+
+| What | Address |
+|---|---|
+| Spender for every approval: KyberSwap MetaAggregationRouterV2 (the only allowed router) | [`0x6131B5fae19EA4f9D964eAc0408E4408b66337b5`](https://basescan.org/address/0x6131B5fae19EA4f9D964eAc0408E4408b66337b5) |
+| CASHY | [`0x5cE0352bf2E6d98569D7b9cC5a968aE17757fEe1`](https://basescan.org/token/0x5cE0352bf2E6d98569D7b9cC5a968aE17757fEe1) |
+| USDC (route via USDC) | [`0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`](https://basescan.org/token/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913) |
+
+The full list, with the allowlisted tokens, is on [bank.cashy.world/security](https://bank.cashy.world/security). It's checked against `src/config/tokens.ts` by a test.
+
 ## Develop
 
 ```bash
@@ -42,3 +67,7 @@ npm run build && npx wrangler pages deploy --project-name cashy-bank --branch pr
 ```
 
 That serves the page at `https://preview.cashy-bank.pages.dev`.
+
+## Licence
+
+[MIT](LICENSE), © 2026 Cashy contributors. Report security problems as described on [/security](https://bank.cashy.world/security) and in [`/.well-known/security.txt`](public/.well-known/security.txt).
