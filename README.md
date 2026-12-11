@@ -36,7 +36,7 @@ Runs at **https://bank.cashy.world** on Cloudflare Pages, like the other Cashy a
 |---|---|
 | Spender for every approval: KyberSwap MetaAggregationRouterV2 (the only allowed router) | [`0x6131B5fae19EA4f9D964eAc0408E4408b66337b5`](https://basescan.org/address/0x6131B5fae19EA4f9D964eAc0408E4408b66337b5) |
 | CASHY | [`0x5cE0352bf2E6d98569D7b9cC5a968aE17757fEe1`](https://basescan.org/token/0x5cE0352bf2E6d98569D7b9cC5a968aE17757fEe1) |
-| USDC (route via USDC) | [`0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`](https://basescan.org/token/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913) |
+| USDC (dust, and "Receive USDC instead") | [`0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`](https://basescan.org/token/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913) |
 
 The full list, with the allowlisted tokens, is on [bank.cashy.world/security](https://bank.cashy.world/security). It's checked against `src/config/tokens.ts` by a test.
 

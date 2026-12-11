@@ -199,40 +199,50 @@ describe("full flow on Base (mocked)", () => {
     expect(b).toMatchObject({ tier: "blocked", status: "blocked", checked: false, reasons: ["Sell test failed"] });
   });
 
-  it("previews through USDC for 3 tokens and executes with exact approvals only (sequential wallet)", async () => {
+  it("previews each token straight to CASHY (no USDC leg) and executes with exact approvals only (sequential wallet)", async () => {
     const api = mockApi({ impactPct: 1 });
     const rows = await scanChain(api, "base", USER, 1, FAST);
     const selected = rows.filter((r) => r.checked);
     const preview = await buildPreview(api, selected, OPTS);
-    expect(preview.path).toBe("usdc");
+    expect(preview.path).toBe("direct");
     expect(preview.tokenCount).toBe(3);
     expect(preview.sendUsd).toBeCloseTo(2.3, 6);
     expect(preview.impact).toBeCloseTo(0.01, 3);
     expect(preview.level).toBe("ok");
     expect(preview.minReceive < preview.receive).toBe(true);
-    expect(preview.transactions).toBe(8);
+    expect(preview.transactions).toBe(6); // approve + swap per token, nothing else
 
     const { wallet, sent } = mockWallet(api, false);
     const steps: Step[][] = [];
     const res = await runPreview(api, wallet, preview, runOpts(steps));
     expect(res.ok).toBe(true);
     expect(res.steps.every((s) => s.status === "done")).toBe(true);
-    expect(sent).toHaveLength(8);
+    expect(res.steps.map((s) => s.label).sort()).toEqual([
+      "Approve ALP (exact amount)",
+      "Approve BET (exact amount)",
+      "Approve GAM (exact amount)",
+      "Swap ALP → CASHY",
+      "Swap BET → CASHY",
+      "Swap GAM → CASHY",
+    ]);
+    expect(sent).toHaveLength(6);
+    // Every swap was built for CASHY; no USDC leg and no USDC approval.
+    expect(api.log.builds.every((rs) => String(rs.tokenOut).toLowerCase() === CASHY)).toBe(true);
 
     const appr = approvals(sent);
-    expect(appr).toHaveLength(4);
+    expect(appr).toHaveLength(3);
     for (const a of appr) {
       expect(a.spender).toBe(ROUTER);
       expect(a.amount).not.toBe(MAX);
     }
-    // Each token approval is exactly its balance; the USDC approval is exactly what arrived.
-    expect(appr.slice(0, 3).map((a) => a.amount)).toEqual([E18, E18, E18]);
-    expect(appr[3]).toMatchObject({ token: USDC.base, amount: 2_300_000n });
+    // Each token approval is exactly its balance.
+    expect(appr.map((a) => a.amount)).toEqual([E18, E18, E18]);
+    expect(appr.some((a) => a.token === USDC.base)).toBe(false);
     // The honeypot and no-route tokens never reach the wallet.
     expect(sent.some((c) => [HONEY, NOROUTE].includes(c.to.toLowerCase()))).toBe(false);
   });
 
-  it("batches into two wallet prompts when the wallet supports EIP-5792", async () => {
+  it("batches into one wallet prompt when the wallet supports EIP-5792", async () => {
     const api = mockApi({ impactPct: 1 });
     const rows = await scanChain(api, "base", USER, 1, FAST);
     const preview = await buildPreview(api, rows.filter((r) => r.checked), OPTS);
@@ -240,9 +250,8 @@ describe("full flow on Base (mocked)", () => {
     const res = await runPreview(api, wallet, preview, runOpts([]));
     expect(res.ok).toBe(true);
     expect(sent).toHaveLength(0);
-    expect(batches).toHaveLength(2);
+    expect(batches).toHaveLength(1);
     expect(batches[0]).toHaveLength(6);
-    expect(batches[1]).toHaveLength(2);
   });
 
   it("blocks above 5% impact, and 'receive USDC instead' stops before the buy", async () => {
@@ -319,10 +328,10 @@ describe("stale routes", () => {
     const quotesBefore = api.log.quotes.length;
     const res = await runPreview(api, wallet, preview, { ...runOpts(steps), quoteDeps: { wait: async () => {}, retryDelayMs: 0 } });
     expect(res.ok).toBe(true);
-    expect(sent).toHaveLength(8);
+    expect(sent).toHaveLength(6);
     expect(steps.flat().some((s) => s.note === "Quote expired, refreshing…")).toBe(true);
     // Every swap was quoted at run time (never the preview's route), plus one extra for the retry.
-    expect(api.log.quotes.length - quotesBefore).toBeGreaterThanOrEqual(3 + 2 + 1);
+    expect(api.log.quotes.length - quotesBefore).toBe(3 + 1);
     expect(approvals(sent).slice(0, 3).map((a) => a.amount)).toEqual([E18, E18, E18]);
   });
 });

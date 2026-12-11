@@ -1,9 +1,9 @@
-// The preview: which path gives more CASHY, what it costs and how many signatures it takes.
+// The preview: what each token → CASHY swap gives, what it costs and how many signatures it takes.
 import { CASHY, CHAIN_IDS, USDC, USDC_DECIMALS, type ChainKey } from "../config/tokens";
 import { REFERENCE_BUY_USDC } from "../config/rules";
 import { approveGasUsd, impactLevel, minAfterSlippage, priceImpact, usdPerGas, type ImpactLevel } from "./math";
 import type { ApiPort, QuoteOk, VaultRow } from "./types";
-import { QuoteError, QUOTE_MESSAGES, quoteAll, quoteFailure, type QuoteDeps } from "./quotes";
+import { quoteAll, quoteFailure, type QuoteDeps } from "./quotes";
 
 export type Path = "direct" | "usdc";
 
@@ -44,15 +44,6 @@ export function inputUsdcOf(rows: VaultRow[]): bigint {
   return rows.reduce((sum, r) => sum + (isUsdcRow(r) ? r.amountIn : BigInt(r.usdcQuote?.amountOut ?? "0")), 0n);
 }
 
-/** Pick the path with more CASHY. On a tie, more than 2 tokens go through USDC. */
-export function choosePath(direct: bigint | null, usdc: bigint | null, tokenCount: number): Path | null {
-  if (direct === null && usdc === null) return null;
-  if (direct === null) return "usdc";
-  if (usdc === null) return "direct";
-  if (direct === usdc) return tokenCount > 2 ? "usdc" : "direct";
-  return direct > usdc ? "direct" : "usdc";
-}
-
 export function countTransactions(rows: VaultRow[], path: Path): { transactions: number; batchedPrompts: number } {
   if (path === "direct") {
     const tx = rows.reduce((n, r) => n + (r.isNative ? 1 : 2), 0);
@@ -64,9 +55,12 @@ export function countTransactions(rows: VaultRow[], path: Path): { transactions:
 }
 
 /**
- * Builds the preview from fresh quotes, never from the scan's. First call: the reference buy,
- * each token → USDC (fresh value) and each token → CASHY directly. Second call: the aggregated
- * USDC → CASHY buy for what the tokens are worth now.
+ * Builds the preview from fresh quotes, never from the scan's. Every token goes straight to
+ * CASHY in its own swap (KyberSwap still routes through WETH / NVDAc inside that one swap).
+ * There is no USDC leg: it would add a USDC approval and a separate buy (more gas, two more
+ * signatures) for the same CASHY, since the Feel fee is charged once either way.
+ * Quotes in one go: the reference buy, each token → USDC (its value now, the base for price
+ * impact and the "Receive USDC instead" fallback) and each token → CASHY.
  */
 export async function buildPreview(api: ApiPort, rows: VaultRow[], opts: PreviewOptions, deps: QuoteDeps = {}): Promise<Preview> {
   if (!rows.length) throw new Error("Pick at least one token.");
@@ -89,12 +83,18 @@ export async function buildPreview(api: ApiPort, rows: VaultRow[], opts: Preview
   const toUsdc = first.slice(1, 1 + swaps.length);
   const direct = first.slice(1 + swaps.length);
   if (!ref?.ok) throw quoteFailure(ref, "CASHY");
-  // Every token needs a live route to USDC: it is what the value and the USDC path are based on.
   const fresh = new Map<string, QuoteOk>();
   for (let k = 0; k < swaps.length; k++) {
     const q = toUsdc[k];
     if (!q?.ok) throw quoteFailure(q, swaps[k].symbol);
     fresh.set(swaps[k].address, q);
+  }
+  // Every token needs its own route to CASHY.
+  const toCashy: QuoteOk[] = [];
+  for (let k = 0; k < rows.length; k++) {
+    const q = direct[k];
+    if (!q?.ok) throw quoteFailure(q, rows[k].symbol);
+    toCashy.push(q);
   }
   const freshRows = rows.map((r) => {
     const q = fresh.get(r.address);
@@ -103,35 +103,15 @@ export async function buildPreview(api: ApiPort, rows: VaultRow[], opts: Preview
   const inputUsdc = inputUsdcOf(freshRows);
   if (inputUsdc <= 0n) throw new Error("The selected tokens have no value on the route.");
 
-  const [agg] = await quoteAll(api, chainId, [{ tokenIn: USDC[chain], tokenOut: CASHY, amountIn: inputUsdc.toString() }], deps);
-  if (!agg?.ok && agg?.reason === "busy" && direct.some((q) => !q?.ok)) throw new QuoteError("busy", QUOTE_MESSAGES.busy);
-
-  const directOk = direct.length === rows.length && direct.every((q): q is QuoteOk => !!q?.ok);
-  const directOut = directOk ? (direct as QuoteOk[]).reduce((s, q) => s + BigInt(q.amountOut), 0n) : null;
-  const aggOut = agg?.ok ? BigInt(agg.amountOut) : null;
-  const path = choosePath(directOut, aggOut, rows.length);
-  if (!path) throw new QuoteError("no-route", QUOTE_MESSAGES.noRoute("CASHY"));
-
-  const receive = path === "direct" ? directOut! : aggOut!;
-  // Two hops on the USDC path, so slippage applies twice to the guaranteed minimum.
-  const minReceive =
-    path === "direct" ? minAfterSlippage(receive, opts.slippageBps) : minAfterSlippage(minAfterSlippage(receive, opts.slippageBps), opts.slippageBps);
+  const receive = toCashy.reduce((s, q) => s + BigInt(q.amountOut), 0n);
+  const minReceive = minAfterSlippage(receive, opts.slippageBps);
   const impact = priceImpact(receive, inputUsdc, BigInt(ref.amountOut), REFERENCE_BUY_USDC);
-
   const perGas = usdPerGas(ref.gasUsd, ref.gas);
-  let gasUsd: number;
-  if (path === "direct") {
-    gasUsd = (direct as QuoteOk[]).reduce((s, q, i) => s + q.gasUsd + (rows[i].isNative ? 0 : approveGasUsd(usdPerGas(q.gasUsd, q.gas) || perGas)), 0);
-  } else {
-    gasUsd =
-      freshRows.filter((r) => !isUsdcRow(r)).reduce((s, r) => s + (r.usdcQuote?.gasUsd ?? 0) + (r.isNative ? 0 : approveGasUsd(perGas)), 0) +
-      (agg as QuoteOk).gasUsd +
-      approveGasUsd(perGas);
-  }
+  const gasUsd = toCashy.reduce((s, q, i) => s + q.gasUsd + (rows[i].isNative ? 0 : approveGasUsd(usdPerGas(q.gasUsd, q.gas) || perGas)), 0);
 
   return {
     chain,
-    path,
+    path: "direct",
     rows: freshRows,
     sendUsd: Number(inputUsdc) / 10 ** USDC_DECIMALS,
     tokenCount: rows.length,
@@ -141,7 +121,7 @@ export async function buildPreview(api: ApiPort, rows: VaultRow[], opts: Preview
     impact,
     level: impactLevel(impact, opts.warnImpactBps, opts.maxImpactBps),
     gasUsd,
-    ...countTransactions(rows, path),
+    ...countTransactions(rows, "direct"),
     slippageBps: opts.slippageBps,
     quotedAt: ref.fetchedAt ?? Date.now(),
   };

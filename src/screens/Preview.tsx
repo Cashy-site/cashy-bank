@@ -199,8 +199,8 @@ export function PreviewScreen({
             </div>
           </dl>
           <p className="small muted">
-            Route: {p.usdcOnly ? "each token → USDC" : p.path === "direct" ? "each token → CASHY on KyberSwap" : "each token → USDC, then one USDC → CASHY buy"}.
-            The Feel trade fee is charged by the CASHY pool and is already in the quote.
+            Route: {p.usdcOnly ? "each token → USDC, no CASHY bought" : "each token straight to CASHY on KyberSwap, one swap each"}.
+            The Feel trade fee is charged once, by the CASHY pool, and is already in the quote.
           </p>
 
           <p className="label">Slippage</p>

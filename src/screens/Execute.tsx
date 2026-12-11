@@ -22,7 +22,7 @@ function stepChecks(preview: Preview): Record<string, StepCheck> {
     out[`approve-${r.address}`] = { kind: "allowance", token: r.address as Hex, spender: router, amount: r.amountIn.toString() };
     out[`swap-${r.address}`] = { kind: "spent", token: r.address as Hex, balanceBefore: r.balance.toString(), amount: r.amountIn.toString() };
   }
-  // The USDC approval and the CASHY buy depend on how much USDC arrives, so only their tx hash can prove them.
+  // Legacy USDC-leg steps (no longer planned): only their tx hash can prove them.
   out["approve-usdc"] = { kind: "none" };
   out["buy"] = { kind: "none" };
   return out;
