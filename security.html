@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0A0B0D" media="(prefers-color-scheme: dark)" />
+    <title>Security · Based Bank by Cashy</title>
+    <meta name="description" content="Based Bank by Cashy: how it works, every contract it calls on Base, what your wallet will ask you to sign, and how to report a problem." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Based Bank by Cashy" />
+    <meta property="og:title" content="Security · Based Bank by Cashy" />
+    <meta property="og:description" content="How Based Bank by Cashy works and every contract it calls on Base." />
+    <meta property="og:url" content="https://bank.cashy.world/security" />
+    <meta property="og:image" content="https://bank.cashy.world/cashy-icon.png" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:site" content="@cashybase" />
+    <link rel="canonical" href="https://bank.cashy.world/security" />
+    <link rel="icon" type="image/png" href="/cashy-icon.png" />
+    <script src="/theme-boot.js"></script>
+    <script type="module" src="/src/security.ts"></script>
+  </head>
+  <body>
+    <div class="shell">
+      <header class="top">
+        <a class="brand" href="/" aria-label="Based Bank by Cashy, back to the app">
+          <span class="logo" aria-hidden="true"></span>
+          <span><strong>Based Bank</strong><small>by Cashy</small></span>
+        </a>
+        <nav class="top-nav" aria-label="Cashy">
+          <a href="/">Based Bank</a>
+          <a href="https://cashy.world/">cashy.world</a>
+        </nav>
+      </header>
+      <main class="flow doc">
+        <p class="eyebrow">SECURITY</p>
+        <h1>Based Bank by Cashy</h1>
+        <p class="lead">
+          Based Bank is Cashy's own interface for turning small token balances on Base ("dust") into CASHY. CASHY lives on
+          <a href="https://feel.cash/cashy-6" target="_blank" rel="noreferrer">Feel.cash</a>. Based Bank is non-custodial: it has no
+          smart contract of its own, never holds funds or keys, and every step is signed by you in your own wallet.
+        </p>
+
+        <section class="panel">
+          <h2>How it works</h2>
+          <ol class="doc-list">
+            <li><strong>Connect.</strong> Based Bank asks your wallet for your address only (<code>eth_requestAccounts</code>). Nothing to sign.</li>
+            <li><strong>Scan.</strong> It reads your token balances on Base and checks every token against GoPlus Security and Honeypot.is. Tokens that fail are shown in red with the reason and can't be selected.</li>
+            <li><strong>Preview.</strong> You pick tokens. Based Bank gets a quote from the KyberSwap aggregator and shows what you'd receive, the 3% Feel.cash trade fee and the price impact before anything is signed.</li>
+            <li><strong>Sign.</strong> Only after you press Sign does your wallet see a request: an approval for the exact amount of each token, then the swap on the KyberSwap router. If your wallet is on another network, it is asked to switch to Base at this point.</li>
+          </ol>
+        </section>
+
+        <section class="panel">
+          <h2>What your wallet will and won't be asked</h2>
+          <ul class="doc-list">
+            <li>On page load and on connect: nothing except your address.</li>
+            <li>After you press Sign: a standard ERC-20 <code>approve</code> for the exact amount being swapped (never unlimited), and the swap transaction on the router listed below.</li>
+            <li>Never: <code>eth_sign</code>, <code>personal_sign</code>, typed-data signatures, Permit or Permit2 signatures, or <code>setApprovalForAll</code>.</li>
+          </ul>
+        </section>
+
+        <section class="panel">
+          <h2>Contracts Based Bank calls</h2>
+          <h3>Base (chain id 8453), the only network that is open</h3>
+          <table class="addr-table">
+            <thead>
+              <tr><th>Contract</th><th>Address</th><th>What Based Bank does with it</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>KyberSwap MetaAggregationRouterV2</td>
+                <td><a class="mono" href="https://basescan.org/address/0x6131B5fae19EA4f9D964eAc0408E4408b66337b5" target="_blank" rel="noreferrer">0x6131B5fae19EA4f9D964eAc0408E4408b66337b5</a></td>
+                <td>The only contract that receives a swap transaction and the only approved spender. A quote naming any other contract is refused.</td>
+              </tr>
+              <tr>
+                <td>Each token you select</td>
+                <td class="muted">its own ERC-20 contract</td>
+                <td><code>approve(router, exact amount)</code>, plus read-only <code>balanceOf</code> and <code>allowance</code>.</td>
+              </tr>
+              <tr>
+                <td>CASHY</td>
+                <td><a class="mono" href="https://basescan.org/token/0x5cE0352bf2E6d98569D7b9cC5a968aE17757fEe1" target="_blank" rel="noreferrer">0x5cE0352bf2E6d98569D7b9cC5a968aE17757fEe1</a></td>
+                <td>The token you receive. Read-only <code>balanceOf</code>.</td>
+              </tr>
+              <tr>
+                <td>USDC</td>
+                <td><a class="mono" href="https://basescan.org/token/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" target="_blank" rel="noreferrer">0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913</a></td>
+                <td>With several tokens, dust can be swapped to USDC first and then into CASHY in one buy. Approve (exact amount) and read-only calls.</td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="small muted">
+            Well-known tokens that skip the safety API (they still need a route): USDC, USDT
+            <span class="mono">0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2</span>, WETH
+            <span class="mono">0x4200000000000000000000000000000000000006</span>, DAI
+            <span class="mono">0x50c5725949A6F0c72E6C4a641F24049A917DB0Cb</span>, cbBTC
+            <span class="mono">0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf</span>, NVDAc
+            <span class="mono">0xb20000000000000000000078ee7ce2fE4908108C</span> and CASHY.
+          </p>
+          <h3>Arbitrum, Optimism, Robinhood Chain</h3>
+          <p>Not open. Based Bank calls no contract on these networks.</p>
+          <h3>Ethereum mainnet</h3>
+          <p>Never used.</p>
+        </section>
+
+        <section class="panel">
+          <h2>Services behind the page</h2>
+          <p>
+            The page talks only to its own <code>/api</code> on this domain. That server-side proxy holds the API keys and calls Alchemy
+            (balances and prices), GoPlus Security and Honeypot.is (token checks), the KyberSwap aggregator API (quotes and swap data) and
+            Feel.cash (CASHY stats). It does not store or log wallet addresses. WalletConnect and Base Account are used only if you pick
+            them to connect.
+          </p>
+        </section>
+
+        <section class="panel">
+          <h2>Open source</h2>
+          <p>
+            The full source of this page and its proxy:
+            <a href="https://github.com/Cashy-site/cashy-bank" target="_blank" rel="noreferrer">github.com/Cashy-site/cashy-bank</a>.
+          </p>
+        </section>
+
+        <section class="panel">
+          <h2>Report a problem</h2>
+          <p>
+            Message <a href="https://x.com/cashybase" target="_blank" rel="noreferrer">@cashybase on X</a> or reach us through
+            <a href="https://cashy.world/">cashy.world</a>. Machine-readable contact:
+            <a href="/.well-known/security.txt">/.well-known/security.txt</a>.
+          </p>
+          <p class="small muted">We block tokens that fail our safety checks. No filter catches everything; only convert tokens you recognise.</p>
+        </section>
+      </main>
+      <footer class="foot">
+        <p>Based Bank is Cashy's own interface. CASHY lives on <a href="https://feel.cash/cashy-6" target="_blank" rel="noreferrer">Feel.cash</a>.</p>
+        <p>
+          Non-custodial: you sign every step in your own wallet, and approvals are for the exact amount only. Cashy is a meme coin. Cashy is
+          not affiliated with Nvidia, Coinbase, Base or Feel.cash.
+        </p>
+        <p class="foot-links">
+          <a href="/">Based Bank</a>
+          <a href="https://cashy.world/">cashy.world</a>
+          <a href="https://x.com/cashybase" target="_blank" rel="noreferrer">X</a>
+        </p>
+      </footer>
+    </div>
+  </body>
+</html>
