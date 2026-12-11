@@ -6,15 +6,15 @@ export function Shell({ children, actions, quoteOnly }: { children: ReactNode; a
   return (
     <div className="shell">
       <header className="top">
-        <a className="brand" href="https://cashy.world/base-city/" aria-label="Based Bank, back to Base City">
+        <a className="brand" href="https://cashy.world/based-city/" aria-label="Based Bank, back to Based City">
           <span className="logo" aria-hidden />
           <span>
             <strong>Based Bank</strong>
-            <small>Base City</small>
+            <small>Based City</small>
           </span>
         </a>
         <nav className="top-nav" aria-label="Cashy">
-          <a href="https://cashy.world/base-city/">Base City</a>
+          <a href="https://cashy.world/based-city/">Based City</a>
           <a href="/security">Security</a>
           <a href="https://cashy.world/">cashy.world</a>
         </nav>
@@ -52,7 +52,7 @@ export function Shell({ children, actions, quoteOnly }: { children: ReactNode; a
         </p>
         <p className="foot-links">
           <a href="https://cashy.world/">cashy.world</a>
-          <a href="https://cashy.world/base-city/">Base City</a>
+          <a href="https://cashy.world/based-city/">Based City</a>
           <a href="/security">Security &amp; contracts</a>
           <a href="https://github.com/Cashy-site/cashy-bank" target="_blank" rel="noreferrer">
             Source code

@@ -1,8 +1,8 @@
 # Based Bank: Dust → CASHY
 
-Based Bank is Cashy's own interface in Base City. A visitor connects a wallet, sees their small "dust" balances on Base, and converts them into CASHY in a few signatures. CASHY lives on Feel.cash, paired with NVDAc. Based Bank only routes trades to it.
+Based Bank is Cashy's own interface in Based City. A visitor connects a wallet, sees their small "dust" balances on Base, and converts them into CASHY in a few signatures. CASHY lives on Feel.cash, paired with NVDAc. Based Bank only routes trades to it.
 
-- **Live URL:** https://bank.cashy.world (cashy.world/base-city/based-bank redirects there)
+- **Live URL:** https://bank.cashy.world (cashy.world/based-city/based-bank redirects there, and so does the old cashy.world/base-city/based-bank)
 - **Repo:** Cashy-site/cashy-bank, deployed to Cloudflare Pages like the other Cashy apps
 - **Scope today:** v1, Base only. Arbitrum and Optimism (v2) and Odos/Robinhood (v3) are not built.
 
@@ -145,7 +145,7 @@ If `/api/config` cannot be reached, the page falls back to closed and quote-only
 
 ## Turning the page off
 
-Set `BASED_BANK_LIVE = "false"` in `[env.production.vars]` of `wrangler.toml`, merge, and let the deploy run (or deploy by hand with `wrangler pages deploy --branch main`). Dashboard edits don't stick: the next deploy overwrites them from `wrangler.toml`. The page then shows "The Based Bank is not open yet". To stop transactions but keep quotes, set `QUOTE_ONLY = "true"` there instead. In Base City, the bank door's `BASED_BANK_LIVE` flag in cashy-site controls the OPEN board separately.
+Set `BASED_BANK_LIVE = "false"` in `[env.production.vars]` of `wrangler.toml`, merge, and let the deploy run (or deploy by hand with `wrangler pages deploy --branch main`). Dashboard edits don't stick: the next deploy overwrites them from `wrangler.toml`. The page then shows "The Based Bank is not open yet". To stop transactions but keep quotes, set `QUOTE_ONLY = "true"` there instead. Based City (cashy-site) links here separately: the bank building opens bank.cashy.world and shows a NOW OPEN · PREVIEW board, set in `public/based-city/` there. Change that too if the bank closes.
 
 ## Rate limit and CORS
 

@@ -36,7 +36,7 @@ export function CashyStage({ card = true }: { card?: boolean }) {
           <span className="sq" />
           <span className="sq" />
         </span>
-        <span className="stage-label">BASE CITY · BASED BANK</span>
+        <span className="stage-label">BASED CITY · BASED BANK</span>
       </div>
       {card && (
         <div className="stage-card">
