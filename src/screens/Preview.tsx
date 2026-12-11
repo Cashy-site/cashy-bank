@@ -92,7 +92,10 @@ export function PreviewScreen({
             )}
             <div>
               <dt>Gas (est.)</dt>
-              <dd>{usd(p.gasUsd, 3)}</dd>
+              <dd>
+                {usd(p.gasUsd, 3)}
+                <small className="hint">Keep a little ETH on Base for gas. If your wallet pays gas in USDC, it may add its own fee.</small>
+              </dd>
             </div>
             <div>
               <dt>Signatures</dt>

@@ -25,6 +25,7 @@
   --warn-bg: rgba(229, 160, 0, 0.1);
   --bad: #d0142c;
   --bad-bg: rgba(208, 20, 44, 0.07);
+  --good: #2f6f1f;
   --ok-bg: rgba(179, 225, 152, 0.28);
   --mote: #8f95a3;
   --shadow: 0 10px 30px rgba(10, 11, 13, 0.08);
@@ -50,6 +51,7 @@
     --warn-bg: rgba(255, 201, 77, 0.09);
     --bad: #ff6b7a;
     --bad-bg: rgba(255, 107, 122, 0.09);
+  --good: #a9dd8c;
     --ok-bg: rgba(179, 225, 152, 0.12);
     --mote: #5d6475;
     --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
@@ -72,6 +74,7 @@
   --warn-bg: rgba(255, 201, 77, 0.09);
   --bad: #ff6b7a;
   --bad-bg: rgba(255, 107, 122, 0.09);
+  --good: #a9dd8c;
   --ok-bg: rgba(179, 225, 152, 0.12);
   --mote: #5d6475;
   --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
@@ -873,6 +876,36 @@ table.vault {
 }
 .not-worth-it .why {
   color: var(--warn);
+}
+.checks {
+  display: block;
+  font-size: 0.75rem;
+  margin-top: 2px;
+  color: var(--good);
+}
+.unverified-note {
+  display: block;
+  font-size: 0.75rem;
+  margin-top: 4px;
+  color: var(--warn);
+}
+.vault tr.tier-blocked td {
+  color: var(--bad);
+}
+.vault tr.tier-blocked .name,
+.vault tr.tier-blocked .num {
+  color: var(--muted);
+}
+.warn-text {
+  color: var(--warn);
+}
+.receipt .hint {
+  display: block;
+  margin-top: 4px;
+  font-family: var(--sans, inherit);
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--muted);
 }
 .box {
   appearance: none;

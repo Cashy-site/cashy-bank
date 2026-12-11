@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AppConfig, VaultRow } from "../lib/types";
 import { DUST_THRESHOLDS } from "../config/rules";
 import { scanChain } from "../lib/scan";
@@ -16,16 +16,20 @@ export function Scan({
   address,
   threshold,
   setThreshold,
+  autoRun = false,
   onScanned,
 }: {
   cfg: AppConfig;
   address: string;
   threshold: number;
   setThreshold: (n: number) => void;
+  /** After a refresh on /vault or /preview: scan again straight away (read-only) to get back there. */
+  autoRun?: boolean;
   onScanned: (rows: VaultRow[]) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const autoStarted = useRef(false);
 
   async function run() {
     setBusy(true);
@@ -38,6 +42,15 @@ export function Scan({
       setBusy(false);
     }
   }
+
+  useEffect(() => {
+    if (autoRun && !autoStarted.current) {
+      autoStarted.current = true;
+      void run();
+    }
+    // run() only reads state set before this effect; it must start once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoRun]);
 
   return (
     <section className="panel">
@@ -67,7 +80,7 @@ export function Scan({
       </div>
       <p className="small muted">Tokens worth {usd(threshold)} or less count as dust.</p>
       <button className="btn big" disabled={busy} onClick={run}>
-        {busy ? "Scanning and checking tokens…" : "Scan my wallet"}
+        {busy ? "Scanning, checking and sell-testing tokens…" : "Scan my wallet"}
       </button>
       {error && <p className="err">{error}</p>}
     </section>

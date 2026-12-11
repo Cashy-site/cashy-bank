@@ -1,0 +1,7 @@
+# Single-page app: each screen has its own URL, so a refresh or a deep link loads the app.
+# Listed one by one so /security, /api and the static files are never rewritten.
+/scan      /index.html  200
+/vault     /index.html  200
+/preview   /index.html  200
+/execute   /index.html  200
+/done      /index.html  200

@@ -50,7 +50,7 @@
           <h2>How it works</h2>
           <ol class="doc-list">
             <li><strong>Connect.</strong> Based Bank asks your wallet for your address only (<code>eth_requestAccounts</code>). Nothing to sign.</li>
-            <li><strong>Scan.</strong> It reads your token balances on Base and checks every token against GoPlus Security and Honeypot.is. Tokens that fail are shown in red with the reason and can't be selected.</li>
+            <li><strong>Scan.</strong> It reads your token balances on Base and checks every token with GoPlus Security, Honeypot.is and Feel.cash, then runs a <em>sell test</em>: a simulation (<code>eth_call</code>, nothing is sent or signed) of selling your exact amount on KyberSwap. Each token gets a tier: 🟢 verified (a known or partner token, a Feel.cash launch, or a clean GoPlus result plus a passing sell test), 🟡 unverified (no database knows it, but the sell test passed: selectable, never ticked for you), or 🔴 blocked (a honeypot or blacklist flag, tax over 10%, a suspicious name or lookalike symbol, a failed sell test, or no route), always with the reason. Red tokens can't be selected.</li>
             <li><strong>Preview.</strong> You pick tokens. Based Bank gets a quote from the KyberSwap aggregator and shows what you'd receive, the 3% Feel.cash trade fee and the price impact before anything is signed.</li>
             <li><strong>Sign.</strong> Only after you press Sign does your wallet see a request: an approval for the exact amount of each token, then the swap on the KyberSwap router. If your wallet is on another network, it is asked to switch to Base at this point.</li>
           </ol>
@@ -103,6 +103,10 @@
             <span class="mono">0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf</span>, NVDAc
             <span class="mono">0xb20000000000000000000078ee7ce2fE4908108C</span> and CASHY.
           </p>
+          <p class="small muted">
+            Partner tokens, checked by hand and shown as verified: IPOD
+            <span class="mono">0xA6af0cEa8FBC93E1eCcC00f1FdD9a0BBa251FeE1</span> (<a href="https://feel.cash/ipod" target="_blank" rel="noreferrer">feel.cash/ipod</a>).
+          </p>
           <h3>Arbitrum, Optimism, Robinhood Chain</h3>
           <p>Not open. Based Bank calls no contract on these networks.</p>
           <h3>Ethereum mainnet</h3>
@@ -113,8 +117,8 @@
           <h2>Services behind the page</h2>
           <p>
             The page talks only to its own <code>/api</code> on this domain. That server-side proxy holds the API keys and calls Alchemy
-            (balances and prices), GoPlus Security and Honeypot.is (token checks), the KyberSwap aggregator API (quotes and swap data) and
-            Feel.cash (CASHY stats). It does not store or log wallet addresses. WalletConnect and Base Account are used only if you pick
+            (balances, prices and the sell-test simulation), GoPlus Security and Honeypot.is (token checks), the KyberSwap aggregator API
+            (quotes and swap data) and Feel.cash (CASHY stats and which tokens launched there). It does not store or log wallet addresses. WalletConnect and Base Account are used only if you pick
             them to connect.
           </p>
         </section>

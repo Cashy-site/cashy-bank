@@ -27,10 +27,13 @@ interface Log {
   quotes: QuoteRequest[];
   builds: Record<string, unknown>[];
   securityCalls: string[][];
+  sellTests: string[];
 }
 
-function mockApi(opts: { securityFails?: boolean; impactPct?: number } = {}): ApiPort & { log: Log } {
-  const log: Log = { quotes: [], builds: [], securityCalls: [] };
+function mockApi(
+  opts: { securityFails?: boolean; sellTestFails?: boolean; impactPct?: number; revert?: string[]; feel?: string[] } = {},
+): ApiPort & { log: Log } {
+  const log: Log = { quotes: [], builds: [], securityCalls: [], sellTests: [] };
   const usdcFor = (token: string, amountIn: bigint) =>
     token === USDC.base ? amountIn : BigInt(Math.round(Number(amountIn / 10n ** 12n) * (VALUE[token] ?? 0)));
   const quoteOne = (q: QuoteRequest): QuoteResult => {
@@ -73,7 +76,24 @@ function mockApi(opts: { securityFails?: boolean; impactPct?: number } = {}): Ap
       log.securityCalls.push(addresses);
       if (opts.securityFails) throw new Error("GoPlus down");
       return Object.fromEntries(
-        addresses.map((a) => [a.toLowerCase(), { goplus: a === HONEY ? { ...clean, is_honeypot: "1" } : clean, honeypot: null }]),
+        addresses.map((a) => [
+          a.toLowerCase(),
+          {
+            goplus: a === HONEY ? { ...clean, is_honeypot: "1" } : clean,
+            honeypot: null,
+            feel: opts.feel?.includes(a.toLowerCase()) ? { launched: true as const, priceUsd: null, url: null } : { launched: false as const },
+            down: [],
+          },
+        ]),
+      );
+    },
+    async sellTest(_chainId, _sender, items) {
+      log.sellTests.push(...items.map((i) => i.token));
+      if (opts.sellTestFails) throw new Error("Alchemy down");
+      return items.map((i) =>
+        opts.revert?.includes(i.token)
+          ? { ok: false as const, reason: "reverted" as const }
+          : { ok: true as const, received: String(i.routeSummary.amountOut), quoted: String(i.routeSummary.amountOut) },
       );
     },
     async quote(_chainId, items) {
@@ -140,29 +160,35 @@ function approvals(calls: Call[]) {
 }
 
 describe("full flow on Base (mocked)", () => {
-  it("scans: 3 safe, honeypot blocked with reason, no-route greyed out", async () => {
+  it("scans: 3 verified (clean GoPlus + sell test), honeypot blocked with reason, no route blocked", async () => {
     const api = mockApi();
     const rows = await scanChain(api, "base", USER, 1);
     const by = Object.fromEntries(rows.map((r) => [r.address, r]));
-    expect(by[A].status).toBe("safe");
-    expect(by[B].status).toBe("safe");
-    expect(by[C].status).toBe("safe");
-    expect(by[A].checked && by[B].checked && by[C].checked).toBe(true);
-    expect(by[HONEY].status).toBe("blocked");
-    expect(by[HONEY].checked).toBe(false);
-    expect(by[HONEY].reasons).toContain("cannot sell (honeypot)");
+    for (const t of [A, B, C]) {
+      expect(by[t]).toMatchObject({ status: "safe", tier: "verified", checked: true, checks: ["GoPlus: no issues", "Sell test passed"] });
+    }
+    expect(by[HONEY]).toMatchObject({ status: "blocked", tier: "blocked", checked: false });
+    expect(by[HONEY].reasons).toContain("Honeypot: can't sell");
     expect(by[HONEY].name).not.toMatch(/xyz|claim|visit/i);
-    expect(by[NOROUTE].status).toBe("no-route");
-    // Blocked tokens are never quoted.
+    expect(by[NOROUTE]).toMatchObject({ status: "no-route", tier: "blocked", reasons: ["No route"] });
+    // Blocked tokens are never quoted or sell-tested.
     expect(api.log.quotes.some((q) => q.tokenIn.toLowerCase() === HONEY)).toBe(false);
+    expect(api.log.sellTests).toEqual(expect.arrayContaining([A, B, C]));
+    expect(api.log.sellTests).not.toContain(HONEY);
   });
 
-  it("fails closed when the security API is down", async () => {
-    const rows = await scanChain(mockApi({ securityFails: true }), "base", USER, 1);
-    for (const r of rows) {
-      expect(r.status).toBe("blocked");
-      expect(r.reasons).toContain("couldn't verify");
-    }
+  it("every security source down: everything unlisted stays blocked (fail closed)", async () => {
+    const rows = await scanChain(mockApi({ securityFails: true, sellTestFails: true }), "base", USER, 1);
+    for (const r of rows) expect(r.tier).toBe("blocked");
+    // Even if the sell test still works, an outage of the databases is not "no data".
+    const rows2 = await scanChain(mockApi({ securityFails: true }), "base", USER, 1);
+    for (const r of rows2) expect(r.tier).toBe("blocked");
+  });
+
+  it("a token whose simulated sell reverts is blocked as 'Sell test failed'", async () => {
+    const rows = await scanChain(mockApi({ revert: [B] }), "base", USER, 1);
+    const b = rows.find((r) => r.address === B)!;
+    expect(b).toMatchObject({ tier: "blocked", status: "blocked", checked: false, reasons: ["Sell test failed"] });
   });
 
   it("previews through USDC for 3 tokens and executes with exact approvals only (sequential wallet)", async () => {
@@ -267,9 +293,55 @@ describe("lookalikes", () => {
     };
     const rows = await scanChain(api, "base", USER, 1);
     const by = Object.fromEntries(rows.map((r) => [r.address, r]));
-    expect(by[A].status).toBe("blocked");
-    expect(by[A].reasons).toContain("not the real USDC (lookalike)");
-    expect(by[B].status).toBe("blocked");
-    expect(by[C].status).toBe("safe");
+    expect(by[A].tier).toBe("blocked");
+    expect(by[A].reasons).toContain("Not the real USDC (lookalike)");
+    expect(by[A].reasons.some((x) => /airdrop wording/.test(x))).toBe(true);
+    expect(by[B].tier).toBe("blocked");
+    expect(by[C].tier).toBe("verified");
+  });
+});
+
+describe("three tiers, end to end", () => {
+  const IPOD = "0xa6af0cea8fbc93e1eccc00f1fdd9a0bba251fee1";
+
+  it("IPOD is 🟢 through the partner list, without needing any security source", async () => {
+    const api = mockApi({ securityFails: true, sellTestFails: true });
+    const real = api.balances;
+    api.balances = async (c, a) => {
+      const b = await real(c, a);
+      b.tokens.push({ address: IPOD, balance: (2n * E18).toString(), decimals: 18, name: "iPod", symbol: "IPOD", priceUsd: null });
+      return b;
+    };
+    VALUE[IPOD] = 0.2;
+    const rows = await scanChain(api, "base", USER, 1);
+    const ipod = rows.find((r) => r.address === IPOD)!;
+    expect(ipod).toMatchObject({ tier: "verified", status: "safe", checked: true, checks: ["Partner token ✓"] });
+    // Listed tokens are not sent to the security sources or the sell test.
+    expect(api.log.securityCalls.flat()).not.toContain(IPOD);
+    expect(api.log.sellTests).not.toContain(IPOD);
+  });
+
+  it("a Feel.cash launch is 🟢 through Feel.cash alone (IPOD's other route to green)", async () => {
+    const rows = await scanChain(mockApi({ feel: [A] }), "base", USER, 1);
+    expect(rows.find((r) => r.address === A)).toMatchObject({ tier: "verified", checked: true, checks: ["Feel.cash launch ✓", "GoPlus: no issues", "Sell test passed"] });
+  });
+
+  it("an unknown token (no database has data) with a passing sell test is 🟡: selectable, unticked", async () => {
+    const api = mockApi();
+    api.security = async (_c, addresses) =>
+      Object.fromEntries(addresses.map((a) => [a.toLowerCase(), { goplus: null, honeypot: null, feel: { launched: false as const }, down: [] }]));
+    const rows = await scanChain(api, "base", USER, 1);
+    const a = rows.find((r) => r.address === A)!;
+    expect(a).toMatchObject({ tier: "unverified", status: "safe", checked: false, checks: ["Sell test passed", "No security data yet"] });
+    // The honeypot's name still blocks it (link in the name), whatever the databases say.
+    expect(rows.find((r) => r.address === HONEY)!.tier).toBe("blocked");
+  });
+
+  it("a mock honeypot whose sell simulation reverts is 🔴, even with no database data", async () => {
+    const api = mockApi({ revert: [C] });
+    api.security = async (_c, addresses) =>
+      Object.fromEntries(addresses.map((a) => [a.toLowerCase(), { goplus: null, honeypot: null, feel: { launched: false as const }, down: [] }]));
+    const rows = await scanChain(api, "base", USER, 1);
+    expect(rows.find((r) => r.address === C)).toMatchObject({ tier: "blocked", reasons: ["Sell test failed"] });
   });
 });

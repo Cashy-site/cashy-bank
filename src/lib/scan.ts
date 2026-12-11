@@ -1,32 +1,55 @@
-// Scan: balances → security → routes to USDC → one row per token, already sorted into
-// Safe / Not worth it / Blocked / No route. Pure apart from the ApiPort, so it is tested end to end.
-import { ALLOWLIST, CASHY, CHAIN_IDS, NATIVE, USDC, USDC_DECIMALS, isAllowlisted, type ChainKey } from "../config/tokens";
-import { MIN_QUOTE_TO_NOMINAL } from "../config/rules";
+// Scan: balances → security sources → routes to USDC → sell tests → one row per token.
+// Each row gets a tier (🟢 verified / 🟡 unverified / 🔴 blocked, see security.ts) and a value
+// status (safe / not worth it / above the threshold). Pure apart from the ApiPort, so it is tested
+// end to end with mocks.
+import { ALLOWLIST, CASHY, CHAIN_IDS, NATIVE, PARTNER_TOKENS, USDC, USDC_DECIMALS, type ChainKey } from "../config/tokens";
+import { MAX_SELL_TESTS, MIN_QUOTE_TO_NOMINAL } from "../config/rules";
 import { approveGasUsd, convertibleEth, gasNotWorthIt, isDust, toNumber, usdPerGas } from "./math";
-import { sanitizeLabel, sanitizeSymbol } from "./sanitize";
-import { assessSecurity } from "./security";
-import type { ApiPort, QuoteOk, QuoteResult, SecurityResult, TokenBalance, VaultRow } from "./types";
+import { BAIT_REASON, LINK_REASON, sanitizeLabel, sanitizeSymbol } from "./sanitize";
+import { decideTier, preBlockReasons, readSources, sellOutcome } from "./security";
+import type { ApiPort, QuoteOk, QuoteResult, SecurityResult, SellTestItem, SellTestResult, TokenBalance, VaultRow } from "./types";
 
 /** Symbols of known tokens (and ETH). A different contract using one of them is a lookalike. */
 const KNOWN_SYMBOLS = new Set(
-  [...Object.values(ALLOWLIST).flatMap((m) => Object.values(m)), "ETH", "USDBC", "EURC"].map((s) => s.toUpperCase()),
+  [...Object.values(ALLOWLIST), ...Object.values(PARTNER_TOKENS)]
+    .flatMap((m) => Object.values(m))
+    .concat(["ETH", "USDBC", "EURC"])
+    .map((s) => s.toUpperCase()),
 );
+
+type ScanToken = TokenBalance & { isNative?: boolean; amountIn?: bigint };
+
+/** Name and symbol checks: a link or bait wording in the name, or a known symbol on another contract. */
+export function nameReasons(token: { symbol: string; name: string }): string[] {
+  const sym = sanitizeSymbol(token.symbol);
+  const name = sanitizeLabel(token.name);
+  const out: string[] = [];
+  if (sym.hadLink || name.hadLink) out.push(LINK_REASON);
+  if (sym.hadBait || name.hadBait) out.push(BAIT_REASON);
+  if (KNOWN_SYMBOLS.has(sym.text.toUpperCase())) out.push(`Not the real ${sym.text} (lookalike)`);
+  return out;
+}
 
 interface ClassifyInput {
   chain: ChainKey;
-  token: TokenBalance & { isNative?: boolean; amountIn?: bigint };
+  token: ScanToken;
   security: SecurityResult | undefined;
   quote: QuoteResult | null; // null for USDC itself
+  sell: SellTestResult | undefined;
   thresholdUsd: number;
   perGasFallback: number;
 }
 
-export function classifyToken({ chain, token, security, quote, thresholdUsd, perGasFallback }: ClassifyInput): VaultRow {
+export function classifyToken({ chain, token, security, quote, sell, thresholdUsd, perGasFallback }: ClassifyInput): VaultRow {
   const sym = sanitizeSymbol(token.symbol);
   const name = sanitizeLabel(token.name);
   const balance = BigInt(token.balance);
   const amountIn = token.amountIn ?? balance;
   const isUsdc = token.address.toLowerCase() === USDC[chain];
+  // Value fallback for small tokens: the second price source, or the Feel.cash price for Feel launches.
+  const feel = security?.feel;
+  const priceUsd = token.priceUsd ?? (feel?.launched ? feel.priceUsd : null);
+  const nominalUsd = priceUsd ? toNumber(amountIn, token.decimals) * priceUsd : 0;
   const base: VaultRow = {
     chain,
     address: token.address.toLowerCase(),
@@ -40,23 +63,29 @@ export function classifyToken({ chain, token, security, quote, thresholdUsd, per
     gasUsd: 0,
     netUsd: 0,
     status: "blocked",
+    tier: "blocked",
     reasons: [],
+    checks: [],
     checked: false,
     usdcQuote: null,
   };
+  const blocked = (reasons: string[], valueUsd = nominalUsd, status: VaultRow["status"] = "blocked"): VaultRow => ({
+    ...base,
+    valueUsd,
+    status,
+    tier: "blocked",
+    reasons,
+  });
 
-  // 1. Security first: nothing is selectable before it passes.
-  if (!token.isNative) {
-    const verdict = assessSecurity(chain, token.address, security);
-    const reasons = verdict.safe ? [] : [...verdict.reasons];
-    if (!isAllowlisted(chain, token.address)) {
-      if (sym.hadLink || name.hadLink) reasons.push("link in token name (common scam pattern)");
-      if (KNOWN_SYMBOLS.has(sym.text.toUpperCase())) reasons.push(`not the real ${sym.text} (lookalike)`);
-    }
-    if (reasons.length) return { ...base, status: "blocked", reasons };
+  // 1. Database and name flags first: nothing is selectable before it passes.
+  const view = token.isNative ? null : readSources(chain, token.address, security);
+  const names = token.isNative ? [] : nameReasons(token);
+  if (view) {
+    const pre = preBlockReasons(view, names);
+    if (pre.length) return blocked(pre);
   }
 
-  // 2. A route (or USDC itself).
+  // 2. A route (or USDC itself). No route is blocked too: it can't be converted.
   let valueUsd: number;
   let gasUsd: number;
   let usdcQuote: QuoteOk | null = null;
@@ -64,34 +93,41 @@ export function classifyToken({ chain, token, security, quote, thresholdUsd, per
     valueUsd = toNumber(amountIn, USDC_DECIMALS);
     gasUsd = approveGasUsd(perGasFallback);
   } else {
-    if (amountIn <= 0n) return { ...base, status: "no-route", reasons: ["all of it is kept for gas"] };
-    if (!quote || !quote.ok) return { ...base, status: "no-route", reasons: ["no route"] };
+    if (amountIn <= 0n) return blocked(["All of it is kept for gas"], 0, "no-route");
+    if (!quote || !quote.ok) return blocked(["No route"], nominalUsd, "no-route");
     usdcQuote = quote;
     valueUsd = toNumber(BigInt(quote.amountOut), USDC_DECIMALS);
     const perGas = usdPerGas(quote.gasUsd, quote.gas) || perGasFallback;
     gasUsd = quote.gasUsd + (token.isNative ? 0 : approveGasUsd(perGas));
     // 3. Suspicious pricing: the route pays under half what a second price source says.
-    if (token.priceUsd && token.priceUsd > 0) {
-      const nominal = toNumber(amountIn, token.decimals) * token.priceUsd;
-      if (nominal > 0 && valueUsd < MIN_QUOTE_TO_NOMINAL * nominal) {
-        return { ...base, valueUsd, status: "blocked", reasons: ["suspicious pricing"] };
-      }
-    }
+    if (nominalUsd > 0 && valueUsd < MIN_QUOTE_TO_NOMINAL * nominalUsd) return blocked(["Suspicious pricing"], valueUsd);
   }
   const row: VaultRow = { ...base, valueUsd, gasUsd, netUsd: valueUsd - gasUsd, usdcQuote };
 
-  // 4. Dust threshold.
+  // 4. Dust threshold. Bigger tokens are hidden (and not sell-tested).
   if (!isDust(valueUsd, thresholdUsd)) {
-    return { ...row, status: valueUsd > thresholdUsd ? "above-limit" : "no-route", reasons: valueUsd > thresholdUsd ? [] : ["worth nothing on the route"] };
+    return valueUsd > thresholdUsd
+      ? { ...row, status: "above-limit", tier: "blocked", reasons: [] }
+      : blocked(["Worth nothing on the route"], valueUsd, "no-route");
   }
-  // 5. Gas versus value.
+
+  // 5. Tier: lists, Feel.cash, GoPlus and the sell test.
+  const decision = token.isNative
+    ? { tier: "verified" as const, reasons: [], checks: ["Known token ✓"] }
+    : decideTier(view!, names, sellOutcome(sell));
+  if (decision.tier === "blocked") return { ...row, status: "blocked", tier: "blocked", reasons: decision.reasons };
+  const tiered = { ...row, tier: decision.tier, checks: decision.checks };
+
+  // 6. Gas versus value.
   if (gasNotWorthIt(valueUsd, gasUsd)) {
-    return { ...row, status: "not-worth-it", reasons: [`gas is ${Math.round((gasUsd / valueUsd) * 100)}% of the value`] };
+    return { ...tiered, status: "not-worth-it", reasons: [`Gas is ${Math.round((gasUsd / valueUsd) * 100)}% of the value`] };
   }
-  return { ...row, status: "safe", checked: true };
+  // Only verified tokens are ticked by default. Unverified ones wait for the user to tick them.
+  return { ...tiered, status: "safe", checked: decision.tier === "verified" };
 }
 
-const ORDER: Record<VaultRow["status"], number> = { safe: 0, "not-worth-it": 1, "no-route": 2, blocked: 3, "above-limit": 4 };
+const ORDER: Record<VaultRow["tier"], number> = { verified: 0, unverified: 1, blocked: 2 };
+const STATUS_ORDER: Record<VaultRow["status"], number> = { safe: 0, "not-worth-it": 1, "no-route": 2, blocked: 3, "above-limit": 4 };
 
 export async function scanChain(api: ApiPort, chain: ChainKey, address: string, thresholdUsd: number): Promise<VaultRow[]> {
   const chainId = CHAIN_IDS[chain];
@@ -100,28 +136,29 @@ export async function scanChain(api: ApiPort, chain: ChainKey, address: string, 
   // CASHY is the destination, not dust.
   const tokens = bal.tokens.filter((t) => t.address.toLowerCase() !== CASHY);
 
-  // Security for everything not on the allowlist. If the call fails, every token fails closed.
-  const toCheck = tokens.filter((t) => !isAllowlisted(chain, t.address)).map((t) => t.address);
-  let security: Record<string, SecurityResult> = {};
-  if (toCheck.length) {
+  // Security sources for everything not on a list, 20 at a time. A failed call fails those tokens closed.
+  const toCheck = tokens.map((t) => t.address.toLowerCase()).filter((a) => !(a in ALLOWLIST[chain]) && !(a in PARTNER_TOKENS[chain]));
+  const security: Record<string, SecurityResult> = {};
+  for (let i = 0; i < toCheck.length; i += 20) {
     try {
-      security = await api.security(chainId, toCheck);
+      Object.assign(security, await api.security(chainId, toCheck.slice(i, i + 20)));
     } catch {
-      security = {};
+      // no data for this chunk: those tokens can only be blocked or listed
     }
   }
 
-  // Routes to USDC, only for tokens that passed security (saves calls, and blocked ones stay blocked).
+  // Routes to USDC, only for tokens that passed the database and name checks.
   const ethPrice = bal.native.priceUsd;
   const ethAmount = convertibleEth(BigInt(bal.native.balance), ethPrice);
-  const candidates: (TokenBalance & { isNative?: boolean; amountIn?: bigint })[] = [...tokens];
+  const candidates: ScanToken[] = [...tokens];
   if (BigInt(bal.native.balance) > 0n) {
     candidates.unshift({ address: NATIVE, balance: bal.native.balance, decimals: 18, name: "Ether", symbol: "ETH", priceUsd: ethPrice, isNative: true, amountIn: ethAmount });
   }
+  const sec = (t: ScanToken) => security[t.address.toLowerCase()];
   const needsQuote = candidates.filter(
     (t) =>
       t.address.toLowerCase() !== USDC[chain] &&
-      (t.isNative ? (t.amountIn ?? 0n) > 0n : assessSecurity(chain, t.address, security[t.address.toLowerCase()]).safe),
+      (t.isNative ? (t.amountIn ?? 0n) > 0n : preBlockReasons(readSources(chain, t.address, sec(t)), nameReasons(t)).length === 0),
   );
   const quotes = new Map<string, QuoteResult>();
   for (let i = 0; i < needsQuote.length; i += 25) {
@@ -139,16 +176,39 @@ export async function scanChain(api: ApiPort, chain: ChainKey, address: string, 
   const anyOk = [...quotes.values()].find((q): q is QuoteOk => q.ok);
   const perGasFallback = anyOk ? usdPerGas(anyOk.gasUsd, anyOk.gas) : 0;
 
+  // Sell tests: every unlisted token that would be shown, most valuable first. Nothing is sent.
+  const toTest = needsQuote
+    .filter((t) => !t.isNative && readSources(chain, t.address, sec(t)).listed === null)
+    .map((t) => ({ t, q: quotes.get(t.address.toLowerCase()) }))
+    .filter((x): x is { t: ScanToken; q: QuoteOk } => !!x.q?.ok && isDust(toNumber(BigInt(x.q.amountOut), USDC_DECIMALS), thresholdUsd))
+    .sort((a, b) => Number(BigInt(b.q.amountOut) - BigInt(a.q.amountOut)))
+    .slice(0, MAX_SELL_TESTS);
+  const sells = new Map<string, SellTestResult>();
+  if (toTest.length) {
+    const items: SellTestItem[] = toTest.map(({ t, q }) => ({
+      token: t.address.toLowerCase(),
+      amountIn: (t.amountIn ?? BigInt(t.balance)).toString(),
+      routeSummary: q.routeSummary,
+    }));
+    try {
+      const res = await api.sellTest(chainId, address, items);
+      toTest.forEach(({ t }, i) => res[i] && sells.set(t.address.toLowerCase(), res[i]));
+    } catch {
+      // not run: unlisted tokens can't pass without it (Feel.cash launches excepted)
+    }
+  }
+
   return candidates
     .map((t) =>
       classifyToken({
         chain,
         token: t,
-        security: security[t.address.toLowerCase()],
+        security: sec(t),
         quote: quotes.get(t.address.toLowerCase()) ?? null,
+        sell: sells.get(t.address.toLowerCase()),
         thresholdUsd,
         perGasFallback,
       }),
     )
-    .sort((a, b) => ORDER[a.status] - ORDER[b.status] || b.valueUsd - a.valueUsd);
+    .sort((a, b) => ORDER[a.tier] - ORDER[b.tier] || STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || b.valueUsd - a.valueUsd);
 }

@@ -1,29 +1,43 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { VaultRow } from "../lib/types";
 import { tokenAmount, usd } from "../lib/format";
+import { UNVERIFIED_NOTE } from "../lib/security";
+import { savePicked } from "../lib/session";
 
-const SELECTABLE = new Set(["safe", "not-worth-it"]);
+/** Blocked tokens (🔴) are never selectable. Verified and unverified ones are, if they have value. */
+const selectable = (r: VaultRow) => r.tier !== "blocked" && (r.status === "safe" || r.status === "not-worth-it");
+const TIER_ICON: Record<VaultRow["tier"], string> = { verified: "🟢", unverified: "🟡", blocked: "🔴" };
+const TIER_LABEL: Record<VaultRow["tier"], string> = { verified: "Verified", unverified: "Unverified", blocked: "Blocked" };
 
 export function Vault({
   rows,
   threshold,
+  initialPicked,
   onBack,
   onPreview,
 }: {
   rows: VaultRow[];
   threshold: number;
+  /** Ticked token addresses from before a refresh; null = use the defaults (verified only). */
+  initialPicked: string[] | null;
   onBack: () => void;
   onPreview: (selected: VaultRow[]) => void;
 }) {
-  const [picked, setPicked] = useState<Set<string>>(() => new Set(rows.filter((r) => r.checked).map((r) => r.address)));
+  const [picked, setPicked] = useState<Set<string>>(() => {
+    if (initialPicked) return new Set(initialPicked.filter((a) => rows.some((r) => r.address === a && selectable(r))));
+    return new Set(rows.filter((r) => r.checked).map((r) => r.address));
+  });
+  useEffect(() => savePicked(threshold, [...picked]), [picked, threshold]);
+
   const visible = rows.filter((r) => r.status !== "above-limit");
   const above = rows.length - visible.length;
-  const selected = useMemo(() => visible.filter((r) => picked.has(r.address) && SELECTABLE.has(r.status)), [visible, picked]);
+  const selected = useMemo(() => visible.filter((r) => picked.has(r.address) && selectable(r)), [visible, picked]);
   const total = selected.reduce((s, r) => s + r.valueUsd, 0);
   const gas = selected.reduce((s, r) => s + r.gasUsd, 0);
+  const pickedUnverified = selected.some((r) => r.tier === "unverified");
 
   const toggle = (r: VaultRow) => {
-    if (!SELECTABLE.has(r.status)) return;
+    if (!selectable(r)) return;
     setPicked((p) => {
       const n = new Set(p);
       if (n.has(r.address)) n.delete(r.address);
@@ -34,6 +48,7 @@ export function Vault({
 
   // One table per chain (v1: Base only).
   const chains = [...new Set(visible.map((r) => r.chain))];
+  const showValue = (r: VaultRow) => r.status !== "blocked" && r.status !== "no-route";
 
   return (
     <section className="panel">
@@ -64,9 +79,9 @@ export function Vault({
               {visible
                 .filter((r) => r.chain === chain)
                 .map((r) => (
-                  <tr key={r.address} className={`row ${r.status}`} onClick={() => toggle(r)}>
+                  <tr key={r.address} className={`row ${r.status} tier-${r.tier}`} onClick={() => toggle(r)}>
                     <td>
-                      {SELECTABLE.has(r.status) ? (
+                      {selectable(r) ? (
                         <input
                           type="checkbox"
                           className="box"
@@ -77,23 +92,28 @@ export function Vault({
                         />
                       ) : (
                         <span className="nobox" aria-hidden>
-                          {r.status === "blocked" ? "■" : "–"}
+                          ■
                         </span>
                       )}
                     </td>
                     <td>
                       {/* Token names are plain text, never links. */}
                       <span className="sym">
-                        {r.status === "safe" ? "✅ " : r.status === "not-worth-it" ? "⚠️ " : r.status === "blocked" ? "🟥 " : ""}
+                        <span aria-label={TIER_LABEL[r.tier]} title={TIER_LABEL[r.tier]}>
+                          {TIER_ICON[r.tier]}
+                        </span>{" "}
                         {r.symbol}
                       </span>
                       <span className="name">{r.name}</span>
-                      {r.reasons.length > 0 && <span className="why">{r.status === "blocked" ? "Blocked: " : ""}{r.reasons.join(" · ")}</span>}
+                      {r.tier === "blocked" && r.reasons.length > 0 && <span className="why">Blocked: {r.reasons.join(" · ")}</span>}
+                      {r.tier !== "blocked" && r.checks.length > 0 && <span className="checks">{r.checks.join(" · ")}</span>}
+                      {r.tier !== "blocked" && r.reasons.length > 0 && <span className="why">⚠️ {r.reasons.join(" · ")}</span>}
+                      {r.tier === "unverified" && <span className="unverified-note">{UNVERIFIED_NOTE}</span>}
                     </td>
                     <td className="num">{tokenAmount(r.balance, r.decimals)}</td>
-                    <td className="num">{r.status === "blocked" || r.status === "no-route" ? "–" : usd(r.valueUsd)}</td>
-                    <td className="num">{r.status === "blocked" || r.status === "no-route" ? "–" : usd(r.gasUsd, 3)}</td>
-                    <td className="num">{r.status === "blocked" || r.status === "no-route" ? "–" : usd(r.netUsd)}</td>
+                    <td className="num">{showValue(r) ? usd(r.valueUsd) : r.valueUsd > 0 ? <span className="muted">≈{usd(r.valueUsd)}</span> : "–"}</td>
+                    <td className="num">{showValue(r) ? usd(r.gasUsd, 3) : "–"}</td>
+                    <td className="num">{showValue(r) ? usd(r.netUsd) : "–"}</td>
                   </tr>
                 ))}
             </tbody>
@@ -101,8 +121,10 @@ export function Vault({
         </div>
       ))}
       <p className="small muted">
-        ⚠️ means gas is more than 25% of the token's value: unticked, but you can still pick it. ETH keeps $0.30 back for future gas.
+        🟢 verified and ticked · 🟡 unverified: our sell test passed but no database knows it, so it starts unticked · 🔴 blocked, never
+        converted. ⚠️ means gas is more than 25% of the value. ETH keeps $0.30 back for future gas.
       </p>
+      {pickedUnverified && <p className="small warn-text">You ticked an unverified token. Only convert tokens you recognise.</p>}
       <div className="bar">
         <div>
           <strong>{usd(total)}</strong> in {selected.length} token{selected.length === 1 ? "" : "s"}

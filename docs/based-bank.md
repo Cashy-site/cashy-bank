@@ -48,8 +48,10 @@ React + wagmi/viem                               config   → flags from env var
 | Balances + metadata | Alchemy `eth_getBalance`, `alchemy_getTokenBalances`, `alchemy_getTokenMetadata` | One JSON-RPC batch per step, up to 100 tokens |
 | Second price source | Alchemy Prices API `tokens/by-address` | Used only for the "suspicious pricing" check |
 | Value, routes, build | KyberSwap Aggregator `routes` and `route/build` | `x-client-id: cashy-based-bank`; the router must be on the allowlist |
-| Security | GoPlus `token_security/{chainId}` | Primary. Missing answer = blocked |
-| Security (second opinion) | honeypot.is `v2/IsHoneypot` | Only ever adds a block; its errors are ignored |
+| Security | GoPlus `token_security/{chainId}` | An outage counts as "down", never as "no data" |
+| Security (second opinion) | honeypot.is `v2/IsHoneypot` | Only ever adds a block. 4xx = no data, 5xx/timeout = down. Taxes come in percent |
+| Known launches | `api.feel.cash/v1/launches/base/<token>` | 200 with a matching `contractAddress` = Feel.cash launch; 404 = not one. Its price is used when Alchemy has none |
+| Sell test | Kyber `route/build` + Alchemy `eth_call` with a state override | `POST /api/selltest`. Nothing is sent: see below |
 | CASHY stats | `api.feel.cash/v1/launches/base/<CASHY>` | Price, holders, liquidity, 24h volume, `market.marketFeeBps`, `fees.creatorEffectiveBps` |
 | Gas | KyberSwap's `gasUsd` + `l1FeeUsd` per route; approvals estimated at 50k gas | |
 
@@ -60,25 +62,30 @@ Live API details worth knowing:
 
 ## Rules in the filter
 
-A token is **blocked** (red, never selectable, never quoted, never approved) if any of these is true:
+Every token gets one of three tiers, with the reason in plain words on its row.
 
-- GoPlus: `is_honeypot`, `cannot_sell_all`, `is_blacklisted`, `transfer_pausable`, `owner_change_balance`, `hidden_owner`, `selfdestruct` or `can_take_back_ownership` is 1
-- GoPlus: `sell_tax` or `buy_tax` above 10%
-- GoPlus: `is_proxy` = 1 (allowlisted tokens never reach this check)
-- GoPlus gave no answer for the token, or the call failed → "couldn't verify" (fails closed)
-- GoPlus left out `is_honeypot` (it could not simulate a sell) → "couldn't verify it can be sold"
-- honeypot.is says it is a honeypot
-- The token's name or symbol contains a link (the scam airdrop pattern)
-- A token not on the allowlist uses a known symbol (USDC, WETH, CASHY…) → "not the real X (lookalike)"
-- The route pays under 50% of the Alchemy price → "suspicious pricing"
+- 🟢 **Verified**, ticked by default: on the allowlist ("Known token ✓") or the partner list ("Partner token ✓"), a Feel.cash launch ("Feel.cash launch ✓"), or a clean GoPlus result ("GoPlus: no issues") plus a passing sell test.
+- 🟡 **Unverified**, selectable but never ticked for the user: GoPlus and Honeypot.is both answered and neither knows the token, the sell test passed, tax is 10% or less, and there's no name or lookalike flag. The row says: "Unverified token: our sell test passed, but no security database knows it yet. Only convert tokens you recognise."
+- 🔴 **Blocked**, never selectable, never approved:
+  - GoPlus `is_honeypot` ("Honeypot: can't sell"), `cannot_sell_all` or `is_blacklisted`, or Honeypot.is says honeypot
+  - sell or buy tax above 10% (GoPlus or Honeypot.is), or the sell test loses more than 10%
+  - owner powers on a token that is not a Feel.cash launch or listed: `transfer_pausable`, `owner_change_balance`, `hidden_owner`, `selfdestruct`, `can_take_back_ownership`, `is_proxy`. Stricter than the minimum on purpose: these let an owner freeze or take balances later, which a one-off sell test can't see
+  - a link, or "claim" / airdrop wording, in the name; a known symbol on another address ("Not the real USDC (lookalike)")
+  - the sell test failed, or couldn't run for an unlisted token that isn't a Feel.cash launch
+  - a security source was down for an unknown token ("Security check unavailable right now"): an outage is never read as "no data", so everything fails closed
+  - no route, or the route pays under 50% of the Alchemy price ("Suspicious pricing")
+
+Listed tokens skip the security sources and the sell test entirely (they still need a route).
+
+**Sell test.** For each unlisted token with a route (the 20 largest by value per scan), `/api/selltest` builds the exact Kyber swap for the user's real amount (slippage 20%, so only a real failure reverts) and runs it with `eth_call`. A state override puts the `SellProbe` bytecode (`contracts/SellProbe.sol`, never deployed) at the user's own address, so the call approves the router for the exact amount and swaps as the user, then reports the USDC received. Nothing is signed or sent and no real allowance changes. The test fails if the call reverts, the approve fails, or it returns under 80% of the quote (`SELL_TEST_MIN_RATIO`). It checks the built router against the allowlist like a real swap.
+
+**Value for small tokens:** when Alchemy has no price, the value comes from the Kyber quote, or from the Feel.cash price for Feel launches.
 
 Other states:
-- **No route:** KyberSwap has no route, or the token is worth nothing on it. Greyed out.
-- **Not worth it (⚠️):** gas above 25% of the value. Unticked, but the user may tick it.
+- **Not worth it (⚠️):** gas above 25% of the value. Unticked, but the user may tick it (unless it is blocked).
 - **Above the limit:** worth more than the dust threshold ($0.50 / $1.00 / $1.50). Hidden, with a count.
-- **Safe (✅):** ticked by default.
 
-**Allowlist** (always pass security, on their canonical Base addresses): USDC, USDT, WETH, DAI, cbBTC, NVDAc, CASHY. CASHY is the destination, so it never shows as dust. The Arbitrum and Optimism allowlists are filled in for v2: check them again before enabling those chains.
+**Allowlist** (on their canonical Base addresses): USDC, USDT, WETH, DAI, cbBTC, NVDAc, CASHY. CASHY is the destination, so it never shows as dust. **Partner list** (`PARTNER_TOKENS` in `src/config/tokens.ts`, checked by hand, must also be listed on /security): IPOD `0xA6af0cEa8FBC93E1eCcC00f1FdD9a0BBa251FeE1`. The Arbitrum and Optimism allowlists are filled in for v2: check them again before enabling those chains.
 
 **Sanitiser:** NFKC folds styled and full-width letters, then everything outside printable ASCII is dropped (lookalikes, zero-width characters, emoji). URLs, bare domains and the words claim / visit / airdrop / reward are removed, and the result is truncated (24 characters for names, 12 for symbols). Token names are always plain text, never links.
 
@@ -99,6 +106,7 @@ Other states:
 - **Fresh quotes:** each swap is quoted again and built just before signing. On the USDC path, impact is checked again with the USDC that actually arrived. If it is now above 5%, the buy stops and the user keeps the USDC.
 - **Batching:** if the wallet reports EIP-5792 atomic support (Coinbase Smart Wallet / Base Account and others), the approve + swap pairs go in one prompt. The USDC path takes two prompts, because the buy amount is only known after the first batch. Otherwise steps run one by one.
 - **Resumable:** every step is its own transaction. If the tab closes, nothing is lost. The lobby shows the last run's steps and tx links, and scanning again finds whatever is left, including USDC from finished swaps.
+- **Refresh keeps your place.** Each screen has its own URL (`/scan`, `/vault`, `/preview`, `/execute`, `/done`; `public/_redirects` serves the app for them). The threshold and ticked tokens live in `sessionStorage` (this tab only, wrapped in try/catch, never a wallet address). After a refresh on `/vault` or `/preview` the app waits for the wallet to reconnect, scans again (read-only) and returns with the same ticks. On `/execute` it rebuilds progress from Base, never from memory: receipts for the tx hashes it kept, the allowance for approvals, the balance drop for swaps. It never resends anything; the user scans again to pick up the rest.
 - **ETH:** converts the balance minus $0.30 kept back for gas.
 - **Done:** shows the CASHY balance. At 100,000 or more: "You qualify for Payday (2.14% of every trade, paid in NVDAc)", with the share and asset read from the Feel API. Below that, it shows how many more CASHY are needed.
 
@@ -168,8 +176,10 @@ Set `BASED_BANK_LIVE = "false"` in `[env.production.vars]` of `wrangler.toml`, m
 | **Tiny CASHY pool** | Price impact is checked in the preview and again before the final buy. Above 5% the buy is blocked, and the user can take USDC or split into rounds |
 | **KyberSwap down / route gone** | Scan shows "no route". Preview shows an error. Mid-run, the step fails, nothing more is sent, and the user keeps what they have (tokens or USDC) |
 | **Route changed between quote and build** | `build` returns "The route changed. Refresh the quote and try again." |
-| **GoPlus down** | Every non-allowlisted token is blocked as "couldn't verify". Allowlisted tokens still work |
-| **honeypot.is down or "pair not found"** | Ignored. It can only add a block |
+| **GoPlus or Honeypot.is down** | Every unknown token is blocked ("Security check unavailable right now"). Allowlisted, partner and Feel.cash-launch tokens still work (a Feel launch is still blocked if its sell test fails) |
+| **Alchemy eth_call down (sell test)** | Unlisted tokens that aren't Feel.cash launches are blocked as "Couldn't run the sell test" |
+| **Honeypot.is "pair not found" (4xx)** | Counts as "no data", not an outage |
+| **Feel.cash API down** | Feel launches are treated like any unknown token for that scan (IPOD stays green through the partner list) |
 | **Alchemy down / no key** | Scan fails with a message. Nothing else is affected |
 | **Feel API down** | The lobby widget shows "offline". The preview fee line says "3% (couldn't refresh)" |
 | **Wallet without EIP-5792** | Steps run one by one. Same result, more prompts |
