@@ -1,8 +1,13 @@
 import { CASHY_DECIMALS, EXPLORERS, type ChainKey } from "../config/tokens";
 import { toNumber } from "./math";
 
-export const usd = (n: number | null | undefined, digits = 2) =>
-  n === null || n === undefined || !Number.isFinite(n) ? "–" : `$${n.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+/** "$0.82", "−$0.01" (a real minus sign before the $), and never "$-0.00". */
+export const usd = (n: number | null | undefined, digits = 2) => {
+  if (n === null || n === undefined || !Number.isFinite(n)) return "–";
+  const rounded = Number(n.toFixed(digits));
+  const body = Math.abs(rounded).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return rounded < 0 ? `−$${body}` : `$${body}`;
+};
 
 export const usdCompact = (n: number | null | undefined) =>
   n === null || n === undefined || !Number.isFinite(n) ? "–" : `$${Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(n)}`;

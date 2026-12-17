@@ -1,10 +1,17 @@
 // POST /api/build {chainId, routeSummary, sender, slippageBps}: KyberSwap builds the swap transaction.
 // The wallet signs it; nothing here holds funds or keys. The recipient is always the sender.
-import { api, enabledChain, HttpError, isAddress, readJson, upstream } from "../_lib/proxy";
+import { api, enabledChain, HttpError, isAddress, quoteOnly, readJson } from "../_lib/proxy";
+import { countEvent } from "../_lib/stats";
+import { kyberFetch } from "../_lib/kyber";
 import { CASHY, KYBER_CHAIN_SLUG, KYBER_ROUTERS, USDC } from "../../src/config/tokens";
 import { MAX_SLIPPAGE_BPS } from "../../src/config/rules";
 
 export const onRequest = api("build", ["POST"], async ({ request, env }) => {
+  // Kill switch: in quote-only mode nothing is built, so a tab opened before the switch can't sign either.
+  if (quoteOnly(env)) {
+    countEvent("buildsRefusedPaused");
+    throw new HttpError(403, "paused");
+  }
   const body = await readJson<{ chainId?: unknown; routeSummary?: Record<string, unknown>; sender?: unknown; slippageBps?: unknown }>(request);
   const chain = enabledChain(env, body.chainId);
   if (!isAddress(body.sender)) throw new HttpError(400, "invalid sender");
@@ -16,7 +23,7 @@ export const onRequest = api("build", ["POST"], async ({ request, env }) => {
   if (!rs || !allowedOut.has(out)) throw new HttpError(400, "invalid route");
 
   const clientId = env.KYBER_CLIENT_ID || "cashy-based-bank";
-  const res = await upstream(`https://aggregator-api.kyberswap.com/${KYBER_CHAIN_SLUG[chain]}/api/v1/route/build`, {
+  const res = await kyberFetch(`https://aggregator-api.kyberswap.com/${KYBER_CHAIN_SLUG[chain]}/api/v1/route/build`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-client-id": clientId },
     body: JSON.stringify({
@@ -33,11 +40,12 @@ export const onRequest = api("build", ["POST"], async ({ request, env }) => {
     message?: string;
     data?: { amountIn?: string; amountOut?: string; gas?: string; data?: string; routerAddress?: string; transactionValue?: string };
   };
-  if (!res.ok || d.code !== 0 || !d.data?.data || !d.data.routerAddress) {
-    throw new HttpError(502, "The route changed. Refresh the quote and try again.");
-  }
+  // 503 = Kyber busy (retry the same route); 409 = this route can't be built any more (quote again).
+  if (res.status === 429 || res.status >= 500) throw new HttpError(503, "busy");
+  if (!res.ok || d.code !== 0 || !d.data?.data || !d.data.routerAddress) throw new HttpError(409, "expired");
   const router = d.data.routerAddress.toLowerCase();
   if (!KYBER_ROUTERS.includes(router)) throw new HttpError(502, "unknown router");
+  countEvent("buildsServed");
   return {
     body: {
       to: router,

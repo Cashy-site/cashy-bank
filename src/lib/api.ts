@@ -1,5 +1,5 @@
 // Browser side of the /api proxy. Wallet addresses only ever go in POST bodies, never in URLs.
-import type { ApiPort, AppConfig, BalancesResponse, BuiltTx, FeelStats, QuoteRequest, QuoteResult, SecurityResult } from "./types";
+import type { ApiPort, AppConfig, BalancesResponse, BuiltTx, FeelStats, QuoteRequest, QuoteResult, SecurityResult, SellTestItem, SellTestResult } from "./types";
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -14,6 +14,8 @@ export const httpApi: ApiPort = {
     (await call<{ results: Record<string, SecurityResult> }>("/api/security", { chainId, addresses })).results,
   quote: async (chainId, items: QuoteRequest[]) => (await call<{ results: QuoteResult[] }>("/api/quote", { chainId, items })).results,
   build: (chainId, routeSummary, sender, slippageBps) => call<BuiltTx>("/api/build", { chainId, routeSummary, sender, slippageBps }),
+  sellTest: async (chainId, sender, items: SellTestItem[]) =>
+    (await call<{ results: SellTestResult[] }>("/api/selltest", { chainId, sender, items })).results,
 };
 
 /** Safe defaults when /api/config cannot be reached: closed and quote-only. */

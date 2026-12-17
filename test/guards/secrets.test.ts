@@ -17,11 +17,11 @@ function files(dir: string): string[] {
 
 /** Secret values known locally (.dev.vars) or in CI env, so the test can look for the values themselves. */
 function knownSecrets(): string[] {
-  const names = ["ALCHEMY_API_KEY", "GOPLUS_APP_KEY"];
+  const names = ["ALCHEMY_API_KEY", "GOPLUS_APP_KEY", "GOPLUS_APP_SECRET"];
   const vals = names.map((n) => process.env[n]).filter((v): v is string => !!v && v.length >= 8);
   if (existsSync(".dev.vars")) {
     for (const line of readFileSync(".dev.vars", "utf8").split("\n")) {
-      const m = line.match(/^(ALCHEMY_API_KEY|GOPLUS_APP_KEY)=(.+)$/);
+      const m = line.match(/^(ALCHEMY_API_KEY|GOPLUS_APP_KEY|GOPLUS_APP_SECRET)=(.+)$/);
       if (m && m[2].trim().length >= 8) vals.push(m[2].trim());
     }
   }

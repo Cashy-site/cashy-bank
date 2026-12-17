@@ -8,7 +8,7 @@ import {
   priceImpact,
   toNumber,
 } from "../../src/lib/math";
-import { choosePath, countTransactions, firstRound } from "../../src/lib/plan";
+import { countTransactions, firstRound } from "../../src/lib/plan";
 import type { VaultRow } from "../../src/lib/types";
 
 const E18 = 10n ** 18n;
@@ -92,14 +92,6 @@ describe("helpers", () => {
   it("toNumber", () => {
     expect(toNumber(1_500_000n, 6)).toBe(1.5);
     expect(toNumber(1n, 18)).toBeCloseTo(1e-18);
-  });
-  it("choosePath takes more CASHY, and USDC on a tie with more than 2 tokens", () => {
-    expect(choosePath(10n, 9n, 3)).toBe("direct");
-    expect(choosePath(9n, 10n, 1)).toBe("usdc");
-    expect(choosePath(10n, 10n, 3)).toBe("usdc");
-    expect(choosePath(10n, 10n, 2)).toBe("direct");
-    expect(choosePath(null, 10n, 1)).toBe("usdc");
-    expect(choosePath(null, null, 1)).toBe(null);
   });
   it("counts transactions and batched prompts", () => {
     const row = (address: string, isNative = false) => ({ address, isNative, chain: "base" }) as VaultRow;

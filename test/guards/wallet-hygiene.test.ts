@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { CASHY, KYBER_ROUTERS, USDC, ALLOWLIST } from "../../src/config/tokens";
+import { CASHY, KYBER_ROUTERS, USDC, ALLOWLIST, PARTNER_TOKENS } from "../../src/config/tokens";
 
 function files(dir: string, ext = /\.(ts|tsx|js)$/): string[] {
   return readdirSync(dir).flatMap((f) => {
@@ -58,6 +58,7 @@ describe("site copy", () => {
     ...files("src", /\.ts$/).filter((f) => !f.endsWith("sanitize.ts")),
     "index.html",
     "security.html",
+    "404.html",
     ...files("public", /\.(txt|html|js|json)$/),
   ];
   it('has no "claim", "airdrop", "reward" or "free"', () => {
@@ -75,13 +76,23 @@ describe("site copy", () => {
   });
 });
 
+describe("404 page", () => {
+  it("has no wallet code and links back to the lobby", () => {
+    const h = read("404.html");
+    expect(h).toContain('src="/src/security.ts"');
+    expect(h).not.toMatch(/main\.tsx|wagmi|ethereum/i);
+    expect(h).toContain('href="/"');
+    expect(h).toMatch(/<title>[^<]*Based Bank by Cashy[^<]*<\/title>/);
+  });
+});
+
 describe("/security page", () => {
   const page = read("security.html").toLowerCase();
   it("lists the router and every token contract the app can call on Base", () => {
-    for (const a of [...KYBER_ROUTERS, CASHY, USDC.base, ...Object.keys(ALLOWLIST.base)]) expect(page).toContain(a.toLowerCase());
+    for (const a of [...KYBER_ROUTERS, CASHY, USDC.base, ...Object.keys(ALLOWLIST.base), ...Object.keys(PARTNER_TOKENS.base)]) expect(page).toContain(a.toLowerCase());
   });
   it("lists no address the app doesn't know", () => {
-    const known = new Set([...KYBER_ROUTERS, CASHY, USDC.base, ...Object.keys(ALLOWLIST.base)].map((a) => a.toLowerCase()));
+    const known = new Set([...KYBER_ROUTERS, CASHY, USDC.base, ...Object.keys(ALLOWLIST.base), ...Object.keys(PARTNER_TOKENS.base)].map((a) => a.toLowerCase()));
     const listed = new Set(page.match(/0x[0-9a-f]{40}/g) ?? []);
     expect([...listed].filter((a) => !known.has(a))).toEqual([]);
   });

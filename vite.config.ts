@@ -10,8 +10,8 @@ export default defineConfig({
     sourcemap: false,
     // Never inline fonts as data: URLs; the CSP only allows fonts from our own origin ('self').
     assetsInlineLimit: (file) => (/\.(woff2?|ttf|otf)$/.test(file) ? false : undefined),
-    // Two pages: the app (index.html) and the static /security page (security.html, no wallet code).
-    rolldownOptions: { input: { main: "index.html", security: "security.html" } },
+    // Three pages: the app (index.html), the static /security page and the 404 page (no wallet code in either).
+    rolldownOptions: { input: { main: "index.html", security: "security.html", notFound: "404.html" } },
   },
   server: {
     port: 5180,

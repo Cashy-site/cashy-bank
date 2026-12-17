@@ -40,10 +40,33 @@ export interface BalancesResponse {
   tokens: TokenBalance[];
 }
 
+export interface HoneypotData {
+  isHoneypot: boolean;
+  /** 0..1, null when Honeypot.is could not measure it. */
+  buyTax: number | null;
+  sellTax: number | null;
+  flags: string[];
+}
+
+export type FeelData = { launched: false } | { launched: true; priceUsd: number | null; url: string | null };
+
+/** What each source knows about a token. null = that source failed or has no data. */
 export interface SecurityResult {
   goplus: Record<string, unknown> | null;
-  honeypot: boolean | null;
+  honeypot: HoneypotData | null;
+  feel?: FeelData | null;
+  /** Sources that failed for this token (as opposed to answering "no data"). */
+  down?: ("goplus" | "honeypot" | "feel")[];
 }
+
+export interface SellTestItem {
+  token: string;
+  amountIn: string;
+  routeSummary: Record<string, unknown>;
+}
+export type SellTestResult =
+  | { ok: true; received: string; quoted: string }
+  | { ok: false; reason: "reverted" | "approve-failed" | "error" };
 
 export interface QuoteOk {
   ok: true;
@@ -54,10 +77,13 @@ export interface QuoteOk {
   gasUsd: number;
   gas: string;
   routeSummary: Record<string, unknown>;
+  /** When the page received it (ms). Nothing is built from a quote older than QUOTE_MAX_AGE_MS. */
+  fetchedAt?: number;
 }
 export interface QuoteFail {
   ok: false;
-  reason: string;
+  /** no-route: KyberSwap has none. busy: rate limit or error, worth retrying. */
+  reason: "no-route" | "busy" | "unknown router";
 }
 export type QuoteResult = QuoteOk | QuoteFail;
 
@@ -82,9 +108,18 @@ export interface ApiPort {
   security(chainId: number, addresses: string[]): Promise<Record<string, SecurityResult>>;
   quote(chainId: number, items: QuoteRequest[]): Promise<QuoteResult[]>;
   build(chainId: number, routeSummary: Record<string, unknown>, sender: string, slippageBps: number): Promise<BuiltTx>;
+  /** Simulated sells (eth_call, nothing sent). One result per item, in order. */
+  sellTest(chainId: number, sender: string, items: SellTestItem[]): Promise<SellTestResult[]>;
 }
 
 export type RowStatus = "safe" | "not-worth-it" | "blocked" | "no-route" | "above-limit";
+
+/**
+ * 🟢 verified: allowlist, partner list, a Feel.cash launch, or a clean GoPlus result plus a passing sell test.
+ * 🟡 unverified: no security database knows it, but the sell test passed and nothing is flagged.
+ * 🔴 blocked: a hard flag, a failed or impossible sell test, or no route. Never selectable.
+ */
+export type Tier = "verified" | "unverified" | "blocked";
 
 export interface VaultRow {
   chain: ChainKey;
@@ -101,8 +136,12 @@ export interface VaultRow {
   gasUsd: number;
   netUsd: number;
   status: RowStatus;
+  tier: Tier;
+  /** Why it is blocked or flagged, in plain words. */
   reasons: string[];
-  /** Ticked by default (only "safe" rows). */
+  /** What passed, in plain words ("Feel.cash launch ✓", "Sell test passed"). */
+  checks: string[];
+  /** Ticked by default (only verified rows that are worth converting). */
   checked: boolean;
   /** Route to USDC from the scan, when the token is not USDC itself. */
   usdcQuote: QuoteOk | null;

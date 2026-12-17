@@ -1,16 +1,36 @@
 import type { ReactNode } from "react";
 import { useTheme } from "../lib/theme";
 
-export function Shell({ children, actions, quoteOnly }: { children: ReactNode; actions?: ReactNode; quoteOnly?: boolean }) {
+export function Shell({
+  children,
+  actions,
+  quoteOnly,
+  onHome,
+}: {
+  children: ReactNode;
+  actions?: ReactNode;
+  quoteOnly?: boolean;
+  /** The logo goes to the bank lobby (in the app, without reloading). */
+  onHome?: () => void;
+}) {
   const [theme, toggleTheme] = useTheme();
   return (
     <div className="shell">
       <header className="top">
-        <a className="brand" href="https://cashy.world/based-city/" aria-label="Based Bank, back to Based City">
+        <a
+          className="brand"
+          href="/"
+          aria-label="Based Bank by Cashy, home"
+          onClick={(e) => {
+            if (!onHome || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+            e.preventDefault();
+            onHome();
+          }}
+        >
           <span className="logo" aria-hidden />
           <span>
             <strong>Based Bank</strong>
-            <small>Based City</small>
+            <small>by Cashy</small>
           </span>
         </a>
         <nav className="top-nav" aria-label="Cashy">

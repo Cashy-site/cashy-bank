@@ -1,4 +1,5 @@
 import { ADDRESS_RE, chainKeyFromId, type ChainKey } from "../../src/config/tokens";
+import { countRequest } from "./stats";
 
 // Shared plumbing for every /api function: upstream allowlist, CORS, rate limit, logging.
 // Logs carry the route, status and latency only. Never addresses, bodies or keys.
@@ -8,6 +9,7 @@ export interface Env {
   KYBER_CLIENT_ID?: string;
   LIFI_INTEGRATOR?: string;
   GOPLUS_APP_KEY?: string;
+  GOPLUS_APP_SECRET?: string;
   WALLETCONNECT_PROJECT_ID?: string;
   INTEGRATOR_FEE_BPS?: string;
   FEE_RECEIVER?: string;
@@ -60,16 +62,22 @@ export function flag(v: string | undefined, fallback: boolean): boolean {
   return v.trim().toLowerCase() === "true";
 }
 
+/** Quote-only (no transactions) unless QUOTE_ONLY is exactly "false": a typo or "1" keeps it safe. */
+export function quoteOnly(env: Env): boolean {
+  return (env.QUOTE_ONLY ?? "").trim().toLowerCase() !== "false";
+}
+
 export function int(v: string | undefined, fallback: number): number {
   const n = Number.parseInt(v ?? "", 10);
   return Number.isFinite(n) ? n : fallback;
 }
 
-// ---- Rate limit: 30 requests per minute per IP ----
+// ---- Rate limit: 60 requests per minute per IP ----
 // Kept in memory per Worker isolate, so it is a best-effort guard. Pair it with a Cloudflare
 // rate-limiting rule on /api/* for a hard limit (see docs/based-bank.md). IPs are never logged.
 const WINDOW_MS = 60_000;
-export const RATE_LIMIT = 30;
+// 60, not 30: the Preview screen refreshes its quote every 15 s, and a run quotes + builds per token.
+export const RATE_LIMIT = 60;
 const hits = new Map<string, { start: number; count: number }>();
 
 export function rateLimited(ip: string, now = Date.now()): boolean {
@@ -150,8 +158,10 @@ export function api(route: string, methods: string[], handler: Handler) {
       }
     }
     // Status and latency only.
+    const ms = Date.now() - started;
     // eslint-disable-next-line no-console
-    console.log(JSON.stringify({ route, status: res.status, ms: Date.now() - started }));
+    console.log(JSON.stringify({ route, status: res.status, ms }));
+    countRequest(route, res.status, ms);
     return res;
   };
 }

@@ -54,6 +54,23 @@ export function isAllowlisted(chain: ChainKey, address: string): boolean {
 }
 
 /**
+ * Partner tokens: projects Cashy works with, checked by hand. They count as verified like the
+ * allowlist, but they are not "always safe" infrastructure tokens, so they keep their own list.
+ * Every address here is shown on /security.
+ */
+export const PARTNER_TOKENS: Record<ChainKey, Record<string, string>> = {
+  base: {
+    "0xa6af0cea8fbc93e1eccc00f1fdd9a0bba251fee1": "IPOD", // iPod, feel.cash/ipod (official Feel.cash launch)
+  },
+  arbitrum: {},
+  optimism: {},
+};
+
+export function isPartner(chain: ChainKey, address: string): boolean {
+  return address.toLowerCase() in PARTNER_TOKENS[chain];
+}
+
+/**
  * KyberSwap routers we accept a swap transaction for. A build answer naming any other
  * contract is refused, so a bad upstream answer can never send funds somewhere else.
  */
