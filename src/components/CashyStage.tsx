@@ -42,7 +42,7 @@ export function CashyStage({ card = true }: { card?: boolean }) {
         <div className="stage-card">
           <span className="stage-card-label">EXAMPLE</span>
           <strong>
-            <span className="nowrap">6 dust tokens →</span> <span className="nowrap">1 swap → $CASHY</span>
+            <span className="nowrap">6 dust tokens →</span> <span className="nowrap">straight to $CASHY</span>
           </strong>
         </div>
       )}
