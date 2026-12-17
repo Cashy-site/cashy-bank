@@ -217,7 +217,7 @@ Counters are kept in memory in one Worker isolate: a sample since `since`, not a
 
 ## Turning the page off
 
-Set `BASED_BANK_LIVE = "false"` in `[env.production.vars]` of `wrangler.toml`, merge, and let the deploy run (or deploy by hand with `wrangler pages deploy --branch main`). Dashboard edits don't stick: the next deploy overwrites them from `wrangler.toml`. The page then shows "The Based Bank is not open yet". To stop transactions but keep quotes, use the kill switch above instead. Based City (cashy-site) links here separately: the bank building opens bank.cashy.world and shows a NOW OPEN · PREVIEW board, set in `public/based-city/` there. Change that too if the bank closes.
+Set `BASED_BANK_LIVE = "false"` in `[env.production.vars]` of `wrangler.toml`, merge, and let the deploy run (or deploy by hand with `wrangler pages deploy --branch main`). Dashboard edits don't stick: the next deploy overwrites them from `wrangler.toml`. The page then shows "The Based Bank is not open yet". To stop transactions but keep quotes, use the kill switch above instead. Based City (cashy-site) links here separately: the bank building opens bank.cashy.world and shows a NOW OPEN board, set in `public/based-city/` there. Change that too if the bank closes.
 
 ## Rate limit and CORS
 
