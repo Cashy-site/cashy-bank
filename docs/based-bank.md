@@ -146,7 +146,7 @@ The reference boards are `docs/design/lobby-day@2x.png` and `docs/design/lobby-n
 
 Plain variables live in `wrangler.toml`, which Cloudflare treats as the source of truth on deploy (the dashboard shows them read-only): `[env.preview.vars]` for Preview, `[env.production.vars]` for Production, and top-level `[vars]` for local `wrangler pages dev`. Blocks don't inherit from each other, so each lists every variable. Secrets are set with `wrangler pages secret put NAME --project-name cashy-bank` (add `--env preview` for Preview). Locally, use `.dev.vars` (copy `.dev.vars.example`).
 
-Current values: both have `BASED_BANK_LIVE=true`. Preview has `QUOTE_ONLY=false` (real swaps, for testing); Production has `QUOTE_ONLY=true` until go-live.
+Current values: both have `BASED_BANK_LIVE=true`. Both have `QUOTE_ONLY=false`: real swaps. Production went live in December 2026; `npm run pause` puts it back to quote-only.
 
 | Name | Default | Meaning |
 |---|---|---|
